@@ -1,7 +1,8 @@
 {
-  "name": "vite_react_shadcn_ts",
+  "name": "lan-transfer-buddy",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Zero-configuration peer-to-peer LAN file transfer for Windows, built with .NET 8/WPF: UDP discovery, parallel TCP streams, and SHA-256 verification.",
   "type": "module",
   "scripts": {
     "dev": "vite",
