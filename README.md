@@ -1,147 +1,108 @@
-# LanTransfer Buddy
+# lantransfer buddy
 
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0)
-[![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D4?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![Transport](https://img.shields.io/badge/transport-UDP%20%2B%20TCP-blue)](#architecture)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+a small windows app for moving files between machines on the same lan.
 
-**A fast, dependency-free peer-to-peer file transfer tool for Windows machines on the same LAN — discover peers automatically, send files over parallel TCP streams, and verify every byte with SHA-256.**
+i made it because i wanted the simple thing. a file on one laptop, the same
+file on another laptop, no upload, no account, no shared folder to babysit.
 
-The WPF desktop app lives in [`desktop/LanTransfer/`](desktop/LanTransfer/). This repository also hosts a small React/Vite [documentation site](#documentation-site) in `src/`; it describes the product but is not required to run transfers.
+## what it is
 
----
+LanTransfer Buddy is a Windows 10/11 app built with .NET 8 WPF. the desktop
+source is in `desktop/LanTransfer/`. there is also an optional React/Vite docs
+site in `src/`, but it is only docs. you do not need node or npm to transfer
+files. that part needs Node.js 20+ and npm if you want to run it.
 
-## Features
+there is no cloud, no accounts, and no server in the middle. the traffic goes
+over the local network between the two machines.
 
-- **Zero-configuration discovery** — UDP heartbeat broadcasts every **5 seconds**, with peers expiring after **15 seconds** of silence; self-discovery is filtered by a per-session GUID.
-- **Reliable control plane** — a length-prefixed (4-byte little-endian header) TCP channel carries JSON request / accept / reject messages with a 10 MB frame cap.
-- **Parallel data plane** — up to **4 simultaneous TCP streams**, each transferring a contiguous range of an **8 MB chunk** with **256 KB I/O buffers** for high throughput on Wi-Fi and gigabit LAN.
-- **End-to-end integrity check** — SHA-256 is computed before sending and again after receiving; mismatches are reported in the activity log.
-- **Large-file support** — files up to **5 GB** are streamed from disk with constant memory usage; the receiver writes to a pre-allocated `.tmp` file and renames it only after all streams finish.
-- **Clean MVVM desktop UI** — a WPF GUI with an online-peer list, accept/reject dialog, live progress bar, and timestamped activity log.
-- **No cloud, no accounts, no server** — traffic stays on the local network between the two machines.
+## why i made it
 
----
+i kept needing to move one file across a room. cloud drives felt like the wrong
+tool. usb sticks got lost. network shares were fine, but always more setup than
+i wanted for a quick copy.
 
-## Architecture
+so i made a tiny tool that does a few things on purpose. it finds peers, asks
+before sending, copies in parallel, and checks the file at the end. that is
+basically the whole idea.
 
-```mermaid
-flowchart LR
-    subgraph A["Machine A — sender"]
-        UI1["WPF MainWindow<br/>(MVVM)"]
-        VM1["MainViewModel"]
-        D1["DiscoveryService<br/>UDP :45678"]
-        C1["ControlService<br/>TCP :40000–49999"]
-        T1["TransferService<br/>TCP :50000–60000"]
-        H1["ChecksumHelper<br/>SHA-256"]
-        UI1 <--> VM1
-        VM1 --> D1
-        VM1 --> C1
-        VM1 --> T1
-        VM1 --> H1
-    end
+## try it
 
-    subgraph B["Machine B — receiver"]
-        UI2["WPF MainWindow<br/>(MVVM)"]
-        VM2["MainViewModel"]
-        D2["DiscoveryService<br/>UDP :45678"]
-        C2["ControlService<br/>TCP :40000–49999"]
-        T2["TransferService<br/>TCP :50000–60000"]
-        H2["ChecksumHelper<br/>SHA-256"]
-        UI2 <--> VM2
-        VM2 --> D2
-        VM2 --> C2
-        VM2 --> T2
-        VM2 --> H2
-    end
+you need
 
-    D1 -. "heartbeat JSON / 5 s" .-> D2
-    D2 -. "heartbeat JSON / 5 s" .-> D1
-    C1 <-->|"length-prefixed JSON:<br/>file_request → file_accept / file_reject"| C2
-    T1 -->|"up to 4 parallel streams<br/>8 MB chunks · 256 KB buffers"| T2
-```
+- windows 10 or 11 on both machines
+- the .NET 8 SDK
+- both machines on the same lan or wifi subnet
+- the firewall ports allowed on both machines
 
-**Transfer sequence**
-
-1. `DiscoveryService` broadcasts a heartbeat containing display name, IPv4 address, control port, and session GUID. Peers missing for more than 15 seconds are evicted.
-2. `MainViewModel` sends a `file_request` (filename, size, SHA-256, chosen data port) over the peer's control port and waits for `file_accept` or `file_reject`.
-3. On acceptance, the sender's `TransferService` listens on the agreed data port. The receiver opens up to 4 TCP connections and writes each byte range into a non-overlapping region of a pre-allocated temporary file.
-4. After all streams complete, the temporary file is renamed to its final name in `Downloads`, and the receiver recomputes SHA-256 to confirm the request checksum.
-
-> Detailed protocol notes and known limitations: [`docs/architecture.md`](docs/architecture.md).
-
----
-
-## Prerequisites
-
-### Desktop app
-
-- **Windows 10 or 11** (WPF is Windows-only)
-- [**.NET 8 SDK**](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Optional: **Visual Studio 2022** (17.8+) with the **.NET desktop development** workload for IDE debugging
-- Both machines on the same LAN / broadcast domain, with the firewall ports below allowed
-
-### Documentation site (optional)
-
-- **Node.js 20+** and npm
-
----
-
-## Build and run
-
-### Command line
-
-From the repository root:
+from the repo root
 
 ```bash
-dotnet build desktop/LanTransfer/LanTransfer.csproj -c Release
+dotnet build desktop/LanTransfer/LanTransfer.csproj
+```
+
+then run
+
+```bash
 dotnet run --project desktop/LanTransfer/LanTransfer.csproj
 ```
 
-The built executable is written to `desktop/LanTransfer/bin/Release/net8.0-windows/`.
+for a Release build, add `-c Release`. the exe then lands in
+`desktop/LanTransfer/bin/Release/net8.0-windows/`.
 
-### Visual Studio 2022
-
-1. Open `desktop/LanTransfer/LanTransfer.csproj`.
-2. Select a configuration (Debug or Release) and press **F5**.
-3. Enter a display name in the prompt shown at startup.
-
-No NuGet packages, code generation, or file copying are required — the SDK-style project uses default globs for its source files.
-
-### Documentation site
+if you want to look at the docs site
 
 ```bash
 npm install
-npm run dev      # local preview
-npm test         # Vitest smoke test
-npm run build    # production bundle in dist/
+npm run dev
 ```
 
----
+to test it, start the app on both machines and use different display names.
+within about 5s each one should show up in the other's Online Users list.
+pick the other machine, choose Select File & Send, then accept on the other
+side. progress shows on both. when it finishes, the file is in `Downloads`.
+if that name is already there, a timestamp gets added.
 
-## Testing on two machines
+two instances on one machine work too. each one ignores its own session GUID,
+so they can see each other. it is a nice way to check the ui without dragging
+a second laptop over.
 
-1. Connect both computers to the **same Wi-Fi network or LAN subnet** (broadcast traffic must reach both hosts).
-2. Allow the firewall ports in the table below on both machines.
-3. Start the app on each machine and enter a **different display name**.
-4. Within roughly **5 seconds**, each peer should appear in the other's **Online Users** list with its IP and control port.
-5. On machine A: select machine B → **Select File & Send** → choose a file (max 5 GB).
-6. On machine B: accept the incoming request in the modal dialog.
-7. Watch progress on both apps. When complete, the file appears in machine B's `Downloads` folder (a timestamp is appended if a file with that name already exists), and the activity log confirms SHA-256 verification.
+## how it works
 
-**Single-machine smoke test:** launch two instances side by side with different names. Each ignores its own session GUID, so the instances discover each other and can exchange a file. This is useful for verifying the UI and protocol without a second computer.
+discovery is udp. every app sends a heartbeat every 5s with its display name,
+ipv4 address, control port, and session GUID. a peer that stays quiet for 15s
+is dropped. the GUID filter is why an app does not discover itself. no setup,
+just broadcast on the lan.
 
----
+the control channel is tcp and length prefixed JSON. there is a 4 byte little
+endian length in front of each frame, with a 10MB cap. that channel carries
+request, accept, reject, and the file details like size, name, and SHA-256.
 
-## Firewall configuration
+after accept, the data side starts. up to 4 parallel tcp streams copy ranges
+of the file. the sender uses 8MB chunks and 256KB buffers. the receiver writes
+into a preallocated `.tmp` file, then renames it once all streams are done.
 
-| Protocol | Port(s) | Direction | Purpose |
-|----------|---------|-----------|---------|
-| UDP | `45678` | Inbound + outbound | Peer discovery heartbeats |
-| TCP | `40000–49999` | Inbound on receiver | Length-prefixed control messages |
-| TCP | `50000–60000` | Inbound on sender / outbound on receiver | Parallel chunk data streams |
+SHA-256 is computed before sending and after receiving. a mismatch is written
+to the activity log. files up to 5GB are streamed from disk, so the whole
+file never sits in memory.
 
-Windows Defender Firewall (run as Administrator):
+the gui is MVVM WPF. `MainViewModel` holds the state and commands. the window
+has the online peer list, the accept/reject dialog, progress, and a timestamped
+log.
+
+if you want the deeper version, it is in
+[docs/architecture.md](docs/architecture.md).
+
+## a few things to know
+
+firewall ports are simple. allow these on both machines.
+
+| traffic | port | note |
+| --- | --- | --- |
+| udp discovery | 45678 | in and out |
+| tcp control | 40000-49999 | in on the receiver |
+| tcp data | 50000-60000 | in on sender, out on receiver |
+
+windows defender rules, from an admin shell
 
 ```powershell
 netsh advfirewall firewall add rule name="LAN Transfer - Discovery" dir=in action=allow protocol=UDP localport=45678
@@ -149,64 +110,20 @@ netsh advfirewall firewall add rule name="LAN Transfer - Control"   dir=in actio
 netsh advfirewall firewall add rule name="LAN Transfer - Data"      dir=in action=allow protocol=TCP localport=50000-60000
 ```
 
-Alternatively, allow the executable through Windows Firewall when prompted on first run. Third-party firewalls and AP/client isolation must also permit local subnet traffic.
+you can also allow the exe when windows asks on first run. third party
+firewalls and ap client isolation still need to allow local subnet traffic.
 
----
+the honest limits
 
-## Project structure
+- no encryption, so do not send anything sensitive on a network you do not trust
+- no resume, an interrupted copy starts over and the `.tmp` file is not reused
+- one transfer at a time in the ui
+- flat lan only, it assumes broadcast works and does not cross routers, vpn, or nat
 
-```text
-lan-transfer-buddy/
-├── desktop/
-│   └── LanTransfer/                 # WPF application (.NET 8, Windows)
-│       ├── App.xaml / App.xaml.cs   # Application entry point
-│       ├── LanTransfer.csproj
-│       ├── Models/User.cs           # Discovered peer + INotifyPropertyChanged
-│       ├── Networking/
-│       │   ├── DiscoveryService.cs  # UDP broadcast, peer registry, expiry
-│       │   ├── ControlService.cs    # TCP framing, request/accept/reject
-│       │   └── TransferService.cs   # Parallel chunked streaming
-│       ├── Protocol/MessageModels.cs# JSON message envelopes and constants
-│       ├── Utils/ChecksumHelper.cs  # Streamed SHA-256, size formatting
-│       ├── ViewModels/MainViewModel.cs # MVVM orchestrator and commands
-│       ├── Views/                   # MainWindow + incoming transfer dialog
-│       └── README.md                # Desktop-specific guide
-├── docs/
-│   └── architecture.md              # Protocol design, trade-offs, limitations
-├── src/                             # React/Vite documentation site (Tailwind + lucide-react)
-│   ├── pages/Index.tsx              # Product landing / documentation page
-│   └── test/                        # Vitest smoke test
-├── index.html
-├── package.json
-├── LICENSE                          # MIT
-└── README.md                        # This file
-```
+someday i may add peer trust with SSLStream, resume manifests, a transfer
+queue, adaptive chunk sizes and stream counts, compression, and cross subnet
+discovery. for now i like that it is small.
 
----
+## license
 
-## Trade-offs and roadmap
-
-**Deliberate trade-offs**
-
-- **LAN-only broadcast discovery** keeps setup at zero configuration but assumes a flat, single-layer broadcast domain; it does not cross routers or VPNs.
-- **Unencrypted TCP** minimizes overhead and dependencies, but payloads are visible to others on the same network and there is no peer authentication.
-- **Fixed chunk geometry** (4 streams × 8 MB chunks) is predictable and simple; throughput on fast wired links could improve with adaptive sizing.
-- **One active transfer at a time** in the UI keeps the progress model unambiguous, even though the underlying services can be instantiated concurrently.
-- **No resume** — an interrupted transfer restarts from the beginning; the pre-allocated `.tmp` file is not reused.
-
-**Roadmap ideas**
-
-- `SslStream`-based encryption with explicit peer trust / fingerprint confirmation
-- Resume via per-chunk offsets and manifest files
-- A transfer queue supporting multiple simultaneous peers
-- Adaptive chunk size and stream count based on measured throughput
-- Optional compression for compressible files
-- Cross-subnet discovery through a small rendezvous service; protocol-level integration tests
-
-See [`docs/architecture.md`](docs/architecture.md) for the full rationale and limitations.
-
----
-
-## License
-
-Released under the [MIT License](LICENSE). Copyright © 2026 Sakshamcozykun.
+MIT (c) 2026 Sakshamcozykun. see [LICENSE](LICENSE).
