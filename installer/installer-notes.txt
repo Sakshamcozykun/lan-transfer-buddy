@@ -1,0 +1,33 @@
+LAN Transfer Buddy - quick notes
+
+1. Install
+   Click Install. No other software is needed - this bundle includes everything
+   (including the .NET runtime).
+
+2. Connect
+   Put both computers on the same Wi-Fi, hotspot or LAN.
+   When the app opens on each computer, pick a display name. The other computer
+   appears under "Nearby devices" within a few seconds.
+
+3. Send
+   Select the other device, click "Select file & send...", pick a file, and
+   accept it on the other computer. The received file is saved to Downloads.
+
+Windows Firewall
+   Setup adds a firewall rule for the app on private networks automatically.
+   If Windows still asks for permission the first time you start the app, choose
+   "Private networks" and click "Allow access".
+
+Removing
+   Uninstall it like any other app: Settings > Apps > Installed apps >
+   "LAN Transfer Buddy" > Uninstall (or the shortcut in the Start Menu folder).
+
+Updates
+   Download the latest installer from
+   https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest
+   and run it - it upgrades the existing installation in place.
+
+Private and local
+   Transfers go directly between your computers. There is no cloud, no account
+   and no server. Transfers are not encrypted, so use it only on networks you
+   trust.

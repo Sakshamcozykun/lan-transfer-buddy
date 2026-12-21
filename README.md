@@ -41,8 +41,13 @@ LanTransfer/
 │   └── pages/Index.tsx           Project landing page (React + Vite + Tailwind)
 ├── tests/
 │   └── LanTransfer.Tests/        Dependency-free loopback test harness
-├── index.html · package.json     Landing page entry & scripts
+├── installer/
+│   ├── LanTransferBuddy.iss      Inno Setup installer (shortcuts, firewall rule, uninstaller)
+│   └── installer-notes.txt       Plain-language notes shown during setup
+├── .github/workflows/release.yml CI: tests → single-file exe + installer → GitHub Release
+├── build-release.ps1             One-command local release build
 ├── docs/screenshots/             App + landing page captures (light & dark)
+├── index.html · package.json     Landing page entry & scripts
 └── src/lan-transfer-source/README.md   Full app documentation
 ```
 
@@ -60,25 +65,62 @@ LanTransfer/
 | **Integrity** | Streaming SHA-256 on sender and receiver; corrupt downloads are discarded |
 | **File safety** | Sanitised leaf names, no overwrites (auto-rename), disk-space check, `.part` temp file moved into place only on completion |
 | **Look & feel** | Minimal Windows XP "Luna" UI, Tahoma, segmented green progress bar — light and dark mode (toggle in the header, remembered in `%APPDATA%\LanTransferBuddy\settings.json`) |
+| **Distribution** | One-click installer or single-file portable exe from [Releases](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest) — self-contained, nothing else to install |
 
-### Run it
+### Install on any PC
+
+Ready-made builds are published on the [Releases page](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest). You do **not** need .NET, Visual Studio, Node or any build tools.
+
+**Option A — Installer (recommended)**
+
+1. Download **[LanTransferBuddy-Setup.exe](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-Setup.exe)**.
+2. Double-click it and click through the wizard (about 20 seconds).
+3. Launch **LAN Transfer Buddy** from the Start Menu or the new Desktop shortcut.
+
+The installer copies the app into Program Files, adds Start Menu and Desktop shortcuts, adds the Windows Firewall rule for private networks, and registers an uninstaller (which also removes the firewall rule).
+
+**Option B — Portable, nothing to install**
+
+Download **[LanTransfer.exe](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransfer.exe)** (one self-contained file, ~69 MB), save it anywhere and double-click it. Also available zipped: [LanTransferBuddy-portable-win-x64.zip](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-portable-win-x64.zip).
+
+**Then, to send a file**
+
+1. Run LAN Transfer Buddy on **both** computers connected to the same Wi-Fi, hotspot or LAN subnet.
+2. On each computer, choose a display name when asked.
+3. On the sending computer, select the other computer under **Nearby devices**, click **Select file & send…** and pick a file.
+4. On the other computer, press **Accept** (or Enter) in the **Incoming file** dialog. The file is saved to **Downloads** and both sides verify the SHA-256 checksum.
+
+**Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11. Both computers must be on the same Wi-Fi, hotspot or LAN subnet.
+
+**Good to know**
+
+- Builds are not code-signed, so SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway**.
+- If Windows Firewall asks for permission (most likely with the portable exe), allow the app on **Private networks**.
+- **Update:** run the newer installer (it upgrades in place) or replace the portable exe.
+- **Uninstall:** Settings → Apps → Installed apps → **LAN Transfer Buddy** → Uninstall (or the Start Menu shortcut).
+- **Try it on one PC:** launch it twice — the second instance with `LanTransfer.exe --name "Bob"` — and send a file to yourself.
+
+### Build from source
+
+For development you need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or newer). From the repository root:
 
 ```powershell
-# From the repository root
 dotnet run --project src/lan-transfer-source
 
-# Release executable
+# Quick Release exe (framework-dependent; needs .NET 8 Desktop Runtime on target PCs)
 dotnet build src/lan-transfer-source -c Release
-# -> src/lan-transfer-source/bin/Release/net8.0-windows/LanTransfer.exe
 
-# Start with a preset display name (or rename from the window)
-.\LanTransfer.exe --name "Alice"
+# Self-contained single-file exe in release\publish\LanTransfer.exe (no .NET needed to run)
+dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release\publish
 
-# Self-contained single-file publish
-dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o release
+# One-shot release build: tests + single-file exe + portable zip (+ installer when Inno Setup 6 is installed)
+.\build-release.ps1
+
+# Fail unless the installer is also built (install Inno Setup 6 first: https://jrsoftware.org/isdl.php)
+.\build-release.ps1 -Installer
 ```
 
-Launch it on two devices on the same network, or twice on one computer (`--name Alice` and `--name Bob`) to try it out. On first launch, allow the app on **Private networks** in the Windows Firewall prompt.
+The installer script is [`installer/LanTransferBuddy.iss`](installer/LanTransferBuddy.iss). Pushing to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which runs the tests, builds the self-contained exe and installer, and creates or updates the GitHub Release for the `<Version>` in `LanTransfer.csproj` (bump it to publish a new version). Launching a local build with `--name "Alice"` skips the name prompt.
 
 See [`src/lan-transfer-source/README.md`](src/lan-transfer-source/README.md) for the protocol walkthrough, firewall rules, architecture notes and known limitations.
 

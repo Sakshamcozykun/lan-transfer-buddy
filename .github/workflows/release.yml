@@ -1,0 +1,125 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Core tests (real loopback transfers)
+        run: dotnet run --project tests/LanTransfer.Tests -c Release
+
+      - name: Publish self-contained single-file exe
+        run: >
+          dotnet publish src/lan-transfer-source/LanTransfer.csproj
+          -c Release -r win-x64 -o release/publish
+
+      - name: Prepare portable downloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item release/publish/LanTransfer.exe release/LanTransfer.exe -Force
+          if (Test-Path release/LanTransferBuddy-portable-win-x64.zip) { Remove-Item release/LanTransferBuddy-portable-win-x64.zip -Force }
+          Compress-Archive -Path release/LanTransfer.exe -DestinationPath release/LanTransferBuddy-portable-win-x64.zip -CompressionLevel Optimal
+          $exe = Get-Item release/LanTransfer.exe
+          "Portable exe: {0:N1} MB" -f ($exe.Length / 1MB)
+          if ($exe.Length -lt 10MB) { throw "Published exe is unexpectedly small ($($exe.Length) bytes); single-file publish failed." }
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $csproj = Get-Content src/lan-transfer-source/LanTransfer.csproj -Raw
+          $version = [regex]::Match($csproj, '<Version>([^<]+)</Version>').Groups[1].Value
+          if (-not $version) { throw 'Could not read <Version> from LanTransfer.csproj.' }
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "v$version" }
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            Write-Host 'Inno Setup 6 not found on the runner; installing with Chocolatey...'
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { throw "choco install innosetup failed with exit code $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
+          & $iscc 'installer\LanTransferBuddy.iss' "/DAppVersion=$version"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path 'release\LanTransferBuddy-Setup.exe')) { throw 'Installer was not produced.' }
+          "Installer: {0:N1} MB" -f ((Get-Item 'release\LanTransferBuddy-Setup.exe').Length / 1MB)
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tag = $env:RELEASE_TAG
+          $version = $env:APP_VERSION
+          $files = @('release/LanTransferBuddy-Setup.exe', 'release/LanTransfer.exe', 'release/LanTransferBuddy-portable-win-x64.zip')
+
+          $notes = @"
+          ## LAN Transfer Buddy $version
+
+          Download one file — no .NET install, no build tools, no setup steps.
+
+          | Download | What it is |
+          |---|---|
+          | **LanTransferBuddy-Setup.exe** (recommended) | Installs the app for all users, adds Start Menu + Desktop shortcuts, adds the Windows Firewall rule for private networks and registers an uninstaller. |
+          | **LanTransfer.exe** | Portable single-file app (self-contained, 64-bit). Save it anywhere and double-click — nothing to install. |
+          | **LanTransferBuddy-portable-win-x64.zip** | The same portable exe, zipped. |
+
+          **Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11. Both computers must be on the same Wi-Fi, hotspot or LAN subnet.
+
+          **First run:** pick a display name, and if Windows Firewall asks, allow the app on **Private networks**. The other computer appears under *Nearby devices* within a few seconds; select it, click *Select file & send...*, and accept on the other side. Files are saved to **Downloads**.
+
+          > Builds are unsigned, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+
+          **Uninstall:** Settings > Apps > Installed apps > LAN Transfer Buddy > Uninstall (or the Start Menu shortcut).
+          "@
+          Set-Content -Path release-notes.md -Value $notes -Encoding UTF8
+
+          $tags = @(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          if ($LASTEXITCODE -ne 0) { throw 'gh release list failed' }
+
+          if ($tags -contains $tag) {
+            Write-Host "Updating existing release $tag"
+            gh release edit $tag --title "LAN Transfer Buddy $version" --notes-file release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
+            gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
+          } else {
+            Write-Host "Creating release $tag"
+            gh release create $tag @files --target $env:GITHUB_SHA --title "LAN Transfer Buddy $version" --notes-file release-notes.md
+            if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+          }
+
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value @"
+          ### LAN Transfer Buddy $version downloads
+          - Installer: https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/LanTransferBuddy-Setup.exe
+          - Portable: https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/LanTransfer.exe
+          - Release page: https://github.com/$($env:GITHUB_REPOSITORY)/releases/tag/$tag
+          "@
