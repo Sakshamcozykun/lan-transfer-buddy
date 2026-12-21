@@ -6,6 +6,32 @@ Devices on the same Wi-Fi, hotspot or LAN subnet find each other automatically o
 
 ---
 
+## Screenshots
+
+### Windows app — XP light & dark
+
+Both modes ship in the app; switch any time from **Dark mode / Light mode** in the header.
+
+| Light mode | Dark mode |
+|---|---|
+| ![Main window in light mode](docs/screenshots/app-light.png) | ![Main window in dark mode](docs/screenshots/app-dark.png) |
+
+| Incoming file prompt | Transfer in progress |
+|---|---|
+| <img src="docs/screenshots/app-incoming-dark.png" width="420" alt="Incoming file dialog in dark mode"/> | <img src="docs/screenshots/app-transfer-dark.png" width="420" alt="Transfer in progress in dark mode"/> |
+
+### Landing page — XP desktop, light & dark
+
+The showcase page matches the app and has its own taskbar theme toggle.
+
+![Landing page in light mode](docs/screenshots/landing-light.png)
+
+![Landing page in dark mode](docs/screenshots/landing-dark.png)
+
+Full-page captures: [light](docs/screenshots/landing-light-full.png) · [dark](docs/screenshots/landing-dark-full.png)
+
+---
+
 ## Repository layout
 
 ```
@@ -16,6 +42,7 @@ LanTransfer/
 ├── tests/
 │   └── LanTransfer.Tests/        Dependency-free loopback test harness
 ├── index.html · package.json     Landing page entry & scripts
+├── docs/screenshots/             App + landing page captures (light & dark)
 └── src/lan-transfer-source/README.md   Full app documentation
 ```
 
