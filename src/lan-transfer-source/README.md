@@ -28,6 +28,7 @@ More (including the landing page) in the [root README](../../README.md#screensho
 - **End-to-end integrity** — the sender hashes the file before offering it; the receiver hashes the saved file and reports the result back to the sender, so both sides show *checksum verified*.
 - **Safe by design** — every incoming request is validated; filenames are reduced to safe leaf names (no path traversal, no reserved device names, invalid characters replaced); existing files are never overwritten (auto-renamed `name (1).ext`); free disk space is checked before the prompt; downloads are written to a `.part` file and moved into place only after all bytes arrive; cancelled or failed transfers delete partial data; corrupt files are discarded.
 - **Windows XP minimal UI with light & dark mode** — custom XP "Luna" window frames and title bars, Tahoma typography, beveled buttons, classic segmented green progress bar, and a rounded group-box layout. Toggle themes from **Dark mode / Light mode** in the header; the choice is remembered, and dialogs update live. Includes a display-name dialog (remembered in `%APPDATA%\LanTransferBuddy\settings.json`), an accept/decline dialog with sender and destination details, progress bar with live speed, status states, one-click Downloads folder, auto-scrolling activity log, and a Cancel button.
+- **Easy to install** — one-click installer (shortcuts, firewall rule, uninstaller) or a single-file portable exe, both self-contained and published automatically to [GitHub Releases](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest). Custom app icon included.
 - **Predictable concurrency** — one transfer at a time; other incoming requests while busy are politely declined with a reason.
 - **Tested** — a dependency-free loopback test suite exercises discovery, the control protocol, transfers from 0 B to 33 MB, cancellation cleanup, garbage connections and a full end-to-end flow.
 
@@ -35,38 +36,21 @@ More (including the landing page) in the [root README](../../README.md#screensho
 
 ## Quick Start
 
-### Prerequisites
+### Install on any computer (no tools needed)
 
-- Windows 10 (1809+) or Windows 11, x64
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (includes the .NET 8 Desktop Runtime) — or just the .NET 8 Desktop Runtime to run a published build
+Grab a ready-made build from the [Releases page](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest). Both downloads are **self-contained** — they do not need .NET or anything else installed.
 
-### Run from source
+| | Installer (recommended) | Portable |
+|---|---|---|
+| **Download** | [LanTransferBuddy-Setup.exe](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-Setup.exe) | [LanTransfer.exe](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransfer.exe) (or [.zip](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-portable-win-x64.zip)) |
+| **Setup** | Double-click the installer and follow the wizard (~20 s) | Nothing to install — save it anywhere (even a USB stick) and double-click |
+| **Shortcuts** | Start Menu + Desktop | None |
+| **Firewall** | Rule for private networks added automatically | Windows prompts on first launch — allow on **Private networks** |
+| **Uninstall** | Settings → Apps → LAN Transfer Buddy → Uninstall (also removes the firewall rule) | Just delete the exe |
 
-From the repository root:
+**Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11. Builds are unsigned, so SmartScreen may say *"Windows protected your PC"* — click **More info → Run anyway**.
 
-```powershell
-dotnet run --project src/lan-transfer-source
-```
-
-Or build a Release executable:
-
-```powershell
-dotnet build src/lan-transfer-source -c Release
-# output: src/lan-transfer-source/bin/Release/net8.0-windows/LanTransfer.exe
-```
-
-Other useful commands:
-
-```powershell
-# Change the display name on start (also available from the main window)
-LanTransfer.exe --name "Alice"
-
-# Framework-dependent single-file publish (needs .NET 8 Desktop Runtime on target PCs)
-dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o release
-
-# Fully self-contained single-file publish (larger, no runtime install needed)
-dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o release-selfcontained
-```
+To update, run the newer installer (it upgrades in place) or replace the portable exe.
 
 ### Using it
 
@@ -79,7 +63,33 @@ dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained tr
 
 ### Trying it on one computer
 
-Just launch the app twice (for example two shortcuts with `--name Alice` and `--name Bob`). Both instances bind the discovery port with `SO_REUSEADDR`, discover each other, and can send files back and forth. This is a great way to test before using two machines.
+Just launch the app twice (for example two shortcuts with `--name Alice` and `--name Bob`, or `LanTransfer.exe --name "Bob"` from a terminal). Both instances bind the discovery port with `SO_REUSEADDR`, discover each other, and can send files back and forth. This is a great way to test before using two machines.
+
+### Build from source
+
+To build it yourself you need the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or newer). Run these from the repository root:
+
+```powershell
+# Run directly from source
+dotnet run --project src/lan-transfer-source
+
+# Quick Release exe (framework-dependent; output in src/lan-transfer-source/bin/Release/net8.0-windows)
+dotnet build src/lan-transfer-source -c Release
+
+# Self-contained single-file exe (no .NET needed on target PCs)
+# output: release\publish\LanTransfer.exe (~69 MB)
+dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release\publish
+
+# One-shot build: tests + single-file exe + portable zip (+ installer if Inno Setup 6 is installed)
+.\build-release.ps1
+
+# Same, but fail if Inno Setup 6 (ISCC.exe) is missing so the installer is guaranteed
+.\build-release.ps1 -Installer
+```
+
+Publishing in Release with a runtime identifier (`-r win-x64`) automatically enables the single-file self-contained defaults in `LanTransfer.csproj` (compression, embedded native libraries, no loose files). The installer script is [`installer/LanTransferBuddy.iss`](../../installer/LanTransferBuddy.iss); it installs the self-contained exe, creates Start Menu/Desktop shortcuts, adds the Windows Firewall rule for private networks, and registers an uninstaller. GitHub Actions ([`.github/workflows/release.yml`](../../.github/workflows/release.yml)) runs the tests, builds the portable exe and installer on every push to `main`, and creates or updates the GitHub Release matching the `<Version>` in `LanTransfer.csproj` — bump that version to publish the next release.
+
+`--name "Alice"` skips the startup name prompt (also works with the portable exe); rename later from **Change name** in the header.
 
 ---
 
@@ -91,7 +101,7 @@ Just launch the app twice (for example two shortcuts with `--name Alice` and `--
 | TCP      | `40000–49999`  | Control channel (offer, accept/reject, verification) |
 | TCP      | ephemeral      | Data streams — the sender binds an OS-assigned port and advertises it in the request |
 
-On first launch Windows Defender Firewall normally asks whether to allow the app. Allow it on **Private networks**. If you prefer to add rules manually (run PowerShell as Administrator):
+The installer adds a Windows Firewall rule named **LAN Transfer Buddy** for the app on private networks, so an installed copy normally never sees a firewall prompt. With the portable exe (or a local build), Windows Defender Firewall asks on first launch — allow it on **Private networks**. To add rules manually (run PowerShell as Administrator):
 
 ```powershell
 # Allow the program (recommended — covers discovery, control and the ephemeral data port)
@@ -172,7 +182,8 @@ ControlService : listening ;  SendFileRequestAsync ──▶ ControlService : Ha
 
 ```
 src/lan-transfer-source/
-├── LanTransfer.csproj
+├── LanTransfer.csproj                  App + single-file publish defaults
+├── Assets/app.ico                      App / installer icon
 ├── App.xaml / App.xaml.cs              Shared XP styles, startup and name prompt
 ├── Themes/
 │   ├── Light.xaml                      XP Luna light palette, button gradients, progress blocks
@@ -198,6 +209,9 @@ src/lan-transfer-source/
     └── IncomingTransferDialog.xaml(.cs) Accept / decline incoming file
 
 tests/LanTransfer.Tests/                Console test harness (no external packages)
+installer/LanTransferBuddy.iss          Inno Setup installer script (shortcuts, firewall rule, uninstaller)
+build-release.ps1                       Local release build: tests, single-file exe, zip, installer
+.github/workflows/release.yml           CI that tests, builds and publishes the GitHub Release
 ```
 
 ---
