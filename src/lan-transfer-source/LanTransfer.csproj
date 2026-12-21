@@ -6,13 +6,12 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>LanTransfer</RootNamespace>
     <AssemblyName>LanTransfer</AssemblyName>
+    <Product>LAN Transfer Buddy</Product>
+    <AssemblyTitle>LAN Transfer Buddy</AssemblyTitle>
+    <Version>1.0.0</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
   </PropertyGroup>
-
-  <!-- Microsoft.VisualBasic is included in .NET 8 for InputBox usage -->
-  <ItemGroup>
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
-  </ItemGroup>
 
 </Project>
