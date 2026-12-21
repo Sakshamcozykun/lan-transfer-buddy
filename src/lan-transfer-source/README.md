@@ -6,6 +6,20 @@ A polished peer-to-peer file transfer app for Windows 10/11. Devices on the same
 
 ---
 
+## Screenshots
+
+| Light mode | Dark mode |
+|---|---|
+| ![LAN Transfer Buddy in XP light mode](../../docs/screenshots/app-light.png) | ![LAN Transfer Buddy in minimal dark mode](../../docs/screenshots/app-dark.png) |
+
+| Incoming file prompt | Transfer in progress |
+|---|---|
+| <img src="../../docs/screenshots/app-incoming-dark.png" width="420" alt="Incoming file prompt in dark mode"/> | <img src="../../docs/screenshots/app-transfer-dark.png" width="420" alt="Transfer in progress in dark mode"/> |
+
+More (including the landing page) in the [root README](../../README.md#screenshots).
+
+---
+
 ## Features
 
 - **Zero-config discovery** — UDP heartbeat broadcast every 2 s on port `45678`; peers expire after 15 s without a heartbeat. Directed subnet broadcasts are sent alongside `255.255.255.255`, and new peers trigger an immediate announcement so both sides see each other within a second. Two instances on the same PC also work.
