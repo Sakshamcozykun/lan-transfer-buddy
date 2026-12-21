@@ -1,129 +1,99 @@
-# lantransfer buddy
+# LAN Transfer Buddy
 
-a small windows app for moving files between machines on the same lan.
+A zero-config peer-to-peer file transfer app for Windows, plus this repository's project showcase / landing page.
 
-i made it because i wanted the simple thing. a file on one laptop, the same
-file on another laptop, no upload, no account, no shared folder to babysit.
+Devices on the same Wi-Fi, hotspot or LAN subnet find each other automatically over UDP, offer files over a small TCP control channel, stream the bytes over up to four parallel TCP connections, and verify the result with SHA-256 on both ends. No cloud, no accounts, no cables.
 
-## what it is
+---
 
-LanTransfer Buddy is a Windows 10/11 app built with .NET 8 WPF. the desktop
-source is in `desktop/LanTransfer/`. there is also an optional React/Vite docs
-site in `src/`, but it is only docs. you do not need node or npm to transfer
-files. that part needs Node.js 20+ and npm if you want to run it.
+## Repository layout
 
-there is no cloud, no accounts, and no server in the middle. the traffic goes
-over the local network between the two machines.
-
-## why i made it
-
-i kept needing to move one file across a room. cloud drives felt like the wrong
-tool. usb sticks got lost. network shares were fine, but always more setup than
-i wanted for a quick copy.
-
-so i made a tiny tool that does a few things on purpose. it finds peers, asks
-before sending, copies in parallel, and checks the file at the end. that is
-basically the whole idea.
-
-## try it
-
-you need
-
-- windows 10 or 11 on both machines
-- the .NET 8 SDK
-- both machines on the same lan or wifi subnet
-- the firewall ports allowed on both machines
-
-from the repo root
-
-```bash
-dotnet build desktop/LanTransfer/LanTransfer.csproj
+```
+LanTransfer/
+├── src/
+│   ├── lan-transfer-source/      Windows WPF app (C# · .NET 8 · net8.0-windows)
+│   └── pages/Index.tsx           Project landing page (React + Vite + Tailwind)
+├── tests/
+│   └── LanTransfer.Tests/        Dependency-free loopback test harness
+├── index.html · package.json     Landing page entry & scripts
+└── src/lan-transfer-source/README.md   Full app documentation
 ```
 
-then run
+---
 
-```bash
-dotnet run --project desktop/LanTransfer/LanTransfer.csproj
-```
+## The app
 
-for a Release build, add `-c Release`. the exe then lands in
-`desktop/LanTransfer/bin/Release/net8.0-windows/`.
+| | |
+|---|---|
+| **Platform** | Windows 10 (1809+) / Windows 11, x64 |
+| **Stack** | C# 12 · .NET 8 · WPF (`net8.0-windows`) |
+| **Discovery** | UDP broadcast heartbeat on `45678` every 2 s, expiry 15 s |
+| **Control channel** | TCP `40000–49999` (falls back to an OS-assigned port), length-prefixed JSON |
+| **Data channel** | Ephemeral TCP bound before the offer is sent, up to 4 streams, 8 MB target chunks |
+| **Integrity** | Streaming SHA-256 on sender and receiver; corrupt downloads are discarded |
+| **File safety** | Sanitised leaf names, no overwrites (auto-rename), disk-space check, `.part` temp file moved into place only on completion |
+| **Look & feel** | Minimal Windows XP "Luna" UI, Tahoma, segmented green progress bar — light and dark mode (toggle in the header, remembered in `%APPDATA%\LanTransferBuddy\settings.json`) |
 
-if you want to look at the docs site
-
-```bash
-npm install
-npm run dev
-```
-
-to test it, start the app on both machines and use different display names.
-within about 5s each one should show up in the other's Online Users list.
-pick the other machine, choose Select File & Send, then accept on the other
-side. progress shows on both. when it finishes, the file is in `Downloads`.
-if that name is already there, a timestamp gets added.
-
-two instances on one machine work too. each one ignores its own session GUID,
-so they can see each other. it is a nice way to check the ui without dragging
-a second laptop over.
-
-## how it works
-
-discovery is udp. every app sends a heartbeat every 5s with its display name,
-ipv4 address, control port, and session GUID. a peer that stays quiet for 15s
-is dropped. the GUID filter is why an app does not discover itself. no setup,
-just broadcast on the lan.
-
-the control channel is tcp and length prefixed JSON. there is a 4 byte little
-endian length in front of each frame, with a 10MB cap. that channel carries
-request, accept, reject, and the file details like size, name, and SHA-256.
-
-after accept, the data side starts. up to 4 parallel tcp streams copy ranges
-of the file. the sender uses 8MB chunks and 256KB buffers. the receiver writes
-into a preallocated `.tmp` file, then renames it once all streams are done.
-
-SHA-256 is computed before sending and after receiving. a mismatch is written
-to the activity log. files up to 5GB are streamed from disk, so the whole
-file never sits in memory.
-
-the gui is MVVM WPF. `MainViewModel` holds the state and commands. the window
-has the online peer list, the accept/reject dialog, progress, and a timestamped
-log.
-
-if you want the deeper version, it is in
-[docs/architecture.md](docs/architecture.md).
-
-## a few things to know
-
-firewall ports are simple. allow these on both machines.
-
-| traffic | port | note |
-| --- | --- | --- |
-| udp discovery | 45678 | in and out |
-| tcp control | 40000-49999 | in on the receiver |
-| tcp data | 50000-60000 | in on sender, out on receiver |
-
-windows defender rules, from an admin shell
+### Run it
 
 ```powershell
-netsh advfirewall firewall add rule name="LAN Transfer - Discovery" dir=in action=allow protocol=UDP localport=45678
-netsh advfirewall firewall add rule name="LAN Transfer - Control"   dir=in action=allow protocol=TCP localport=40000-49999
-netsh advfirewall firewall add rule name="LAN Transfer - Data"      dir=in action=allow protocol=TCP localport=50000-60000
+# From the repository root
+dotnet run --project src/lan-transfer-source
+
+# Release executable
+dotnet build src/lan-transfer-source -c Release
+# -> src/lan-transfer-source/bin/Release/net8.0-windows/LanTransfer.exe
+
+# Start with a preset display name (or rename from the window)
+.\LanTransfer.exe --name "Alice"
+
+# Self-contained single-file publish
+dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o release
 ```
 
-you can also allow the exe when windows asks on first run. third party
-firewalls and ap client isolation still need to allow local subnet traffic.
+Launch it on two devices on the same network, or twice on one computer (`--name Alice` and `--name Bob`) to try it out. On first launch, allow the app on **Private networks** in the Windows Firewall prompt.
 
-the honest limits
+See [`src/lan-transfer-source/README.md`](src/lan-transfer-source/README.md) for the protocol walkthrough, firewall rules, architecture notes and known limitations.
 
-- no encryption, so do not send anything sensitive on a network you do not trust
-- no resume, an interrupted copy starts over and the `.tmp` file is not reused
-- one transfer at a time in the ui
-- flat lan only, it assumes broadcast works and does not cross routers, vpn, or nat
+---
 
-someday i may add peer trust with SSLStream, resume manifests, a transfer
-queue, adaptive chunk sizes and stream counts, compression, and cross subnet
-discovery. for now i like that it is small.
+## Tests
 
-## license
+```powershell
+dotnet run --project tests/LanTransfer.Tests -c Release
+```
 
-MIT (c) 2026 Sakshamcozykun. see [LICENSE](LICENSE).
+Runs the real services over loopback — no mocks, no external packages:
+
+- SHA-256 known vectors, progress overload and size formatting
+- Chunk planning from 0 B to 100 GB
+- Control channel accept / reject / verification ack
+- Transfers at 0 B, 1 B, 513 B, 100 KB, 8 MB, 8.01 MB and 33 MB, byte-exact
+- Cancelled receives leave no partial files
+- Garbage connections cannot stall a transfer
+- Two local discovery instances find each other, propagate a rename and expire a disposed peer
+- End-to-end offer → accept → transfer → verify → ack, plus busy rejection
+
+---
+
+## Landing page
+
+The showcase page lives in `src/pages/Index.tsx` (Vite + React + TypeScript + Tailwind). It wears the same **minimal Windows XP "Luna"** look as the app: XP window frames and title bars, a menu bar, classic beveled buttons, a segmented green progress bar, group boxes, an Explorer-style project tree, a Notepad-style protocol note, and a fixed XP taskbar with a live clock.
+
+- **Light & dark mode** — toggle from the taskbar tray (**Dark** / **Light**); the choice is saved in `localStorage["lan-buddy-theme"]`, otherwise the page follows the OS `prefers-color-scheme`. Force a mode for screenshots or sharing with `?theme=light` or `?theme=dark`.
+- Theme tokens and all `xp-*` classes live in `src/index.css`.
+
+```powershell
+npm install
+npm run dev       # local preview
+npm run build     # production bundle in dist/
+npm test          # vitest: landing page render + theme toggle/restore
+```
+
+---
+
+## Notes
+
+- Folder and namespace remain `LanTransfer` for compatibility; the product name is **LAN Transfer Buddy**.
+- Transfers are **not encrypted or authenticated**. Every incoming offer requires explicit acceptance, but only use the app on networks you trust.
+- Guest Wi-Fi networks with client/AP isolation block device-to-device traffic; use a phone hotspot or a normal home router instead.

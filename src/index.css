@@ -2,95 +2,117 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
+/* ------------------------------------------------------------------ */
+/* Design tokens                                                       */
+/* ------------------------------------------------------------------ */
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-
+    /* shadcn tokens (kept in sync with the XP palette) */
+    --background: 220 30% 96%;
+    --foreground: 220 15% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-
+    --card-foreground: 220 15% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-
-    --radius: 0.5rem;
-
+    --popover-foreground: 220 15% 10%;
+    --primary: 221 100% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 45 30% 94%;
+    --secondary-foreground: 220 15% 10%;
+    --muted: 45 30% 94%;
+    --muted-foreground: 220 12% 38%;
+    --accent: 217 100% 94%;
+    --accent-foreground: 221 100% 38%;
+    --destructive: 12 80% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 45 14% 84%;
+    --input: 45 14% 84%;
+    --ring: 221 100% 45%;
+    --radius: 0.25rem;
     --sidebar-background: 0 0% 98%;
-
     --sidebar-foreground: 240 5.3% 26.1%;
-
     --sidebar-primary: 240 5.9% 10%;
-
     --sidebar-primary-foreground: 0 0% 98%;
-
     --sidebar-accent: 240 4.8% 95.9%;
-
     --sidebar-accent-foreground: 240 5.9% 10%;
-
     --sidebar-border: 220 13% 91%;
-
     --sidebar-ring: 217.2 91.2% 59.8%;
+
+    /* Windows XP "Luna" — light */
+    --xp-frame: #0054e3;
+    --xp-title-a: #0058ee;
+    --xp-title-b: #3d95ff;
+    --xp-face: #ffffff;
+    --xp-face-2: #f1efe4;
+    --xp-sunken: #ffffff;
+    --xp-text: #0a0a0a;
+    --xp-muted: #4b5563;
+    --xp-border: #7f9db9;
+    --xp-border-soft: #d5d1c2;
+    --xp-accent: #0054e3;
+    --xp-accent-2: #2d7dff;
+    --xp-accent-soft: #e4efff;
+    --xp-link: #0054c8;
+    --xp-green: #2c8a2c;
+    --xp-green-bright: #46c246;
+    --xp-red: #c92a10;
+    --xp-amber: #92600a;
+    --xp-select: #316ac5;
+    --xp-btn-border: #003c74;
+    --xp-shadow: rgba(15, 23, 42, 0.38);
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    --background: 220 22% 11%;
+    --foreground: 216 20% 92%;
+    --card: 220 22% 13%;
+    --card-foreground: 216 20% 92%;
+    --popover: 220 22% 13%;
+    --popover-foreground: 216 20% 92%;
+    --primary: 217 100% 68%;
+    --primary-foreground: 222 47% 8%;
+    --secondary: 220 18% 18%;
+    --secondary-foreground: 216 20% 92%;
+    --muted: 220 18% 18%;
+    --muted-foreground: 216 14% 68%;
+    --accent: 218 45% 22%;
+    --accent-foreground: 217 100% 82%;
+    --destructive: 6 90% 64%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 219 20% 24%;
+    --input: 219 20% 24%;
+    --ring: 217 100% 68%;
+    --sidebar-background: 220 22% 11%;
+    --sidebar-foreground: 216 20% 92%;
+    --sidebar-primary: 217 100% 68%;
+    --sidebar-primary-foreground: 222 47% 8%;
+    --sidebar-accent: 220 18% 18%;
+    --sidebar-accent-foreground: 216 20% 92%;
+    --sidebar-border: 220 18% 18%;
+    --sidebar-ring: 217 100% 68%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Windows XP — minimal dark */
+    --xp-frame: #2c3d59;
+    --xp-title-a: #1f2e47;
+    --xp-title-b: #436699;
+    --xp-face: #1b2029;
+    --xp-face-2: #141820;
+    --xp-sunken: #10141b;
+    --xp-text: #e8ecf3;
+    --xp-muted: #9aa7ba;
+    --xp-border: #46546b;
+    --xp-border-soft: #2c3646;
+    --xp-accent: #5b9bff;
+    --xp-accent-2: #7fb2ff;
+    --xp-accent-soft: #1c2b44;
+    --xp-link: #86b7ff;
+    --xp-green: #55c26a;
+    --xp-green-bright: #35b24b;
+    --xp-red: #ff7a66;
+    --xp-amber: #e0b04a;
+    --xp-select: #2f5597;
+    --xp-btn-border: #6d7f9c;
+    --xp-shadow: rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -99,7 +121,447 @@ All colors MUST be HSL.
     @apply border-border;
   }
 
-  body {
-    @apply bg-background text-foreground;
+  html {
+    scroll-behavior: smooth;
   }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: Tahoma, "Segoe UI", Verdana, Geneva, sans-serif;
+    font-size: 13px;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: "Lucida Console", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  }
+
+  ::selection {
+    background: var(--xp-select);
+    color: #fff;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* XP desktop + window chrome                                          */
+/* ------------------------------------------------------------------ */
+
+.xp-desktop {
+  min-height: 100vh;
+  color: var(--xp-text);
+  background-color: #3a72c2;
+  background-image:
+    radial-gradient(120% 55% at 50% 100%, rgba(255, 255, 255, 0.2) 0%, transparent 62%),
+    linear-gradient(
+      180deg,
+      #2c66bd 0%,
+      #4f8fdc 32%,
+      #8cc0f1 51%,
+      #7cb45f 52%,
+      #5b9647 80%,
+      #4c853c 100%
+    );
+  background-attachment: fixed;
+}
+
+.dark .xp-desktop {
+  background-color: #0a0e15;
+  background-image:
+    radial-gradient(120% 55% at 50% 100%, rgba(80, 130, 220, 0.1) 0%, transparent 62%),
+    linear-gradient(
+      180deg,
+      #060a11 0%,
+      #0d1626 32%,
+      #18283e 51%,
+      #13231a 52%,
+      #0e1b13 80%,
+      #0a140d 100%
+    );
+}
+
+.xp-window {
+  position: relative;
+  border: 3px solid var(--xp-frame);
+  border-radius: 8px 8px 0 0;
+  background: var(--xp-face);
+  color: var(--xp-text);
+  box-shadow:
+    0 22px 44px -14px var(--xp-shadow),
+    0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+.xp-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 4px 4px 7px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(90deg, var(--xp-title-a) 0%, var(--xp-title-b) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.4);
+  user-select: none;
+}
+
+.xp-title-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #5aa2ff 0%, #2b7df2 45%, #0a5ae0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.xp-title-btn--close {
+  background: linear-gradient(180deg, #f28a6a 0%, #e0532f 45%, #c42b0b 100%);
+}
+
+.xp-window--compact .xp-titlebar {
+  min-height: 26px;
+  padding: 3px 3px 3px 6px;
+  border-radius: 3px 3px 0 0;
+  font-size: 12px;
+}
+
+.xp-window--compact .xp-title-btn {
+  width: 18px;
+  height: 18px;
+}
+
+.xp-menubar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--xp-border-soft);
+  background: var(--xp-face);
+  font-size: 12px;
+  color: var(--xp-text);
+  user-select: none;
+}
+
+.xp-menubar span {
+  padding: 2px 7px;
+  border-radius: 2px;
+}
+
+.xp-menubar span:hover {
+  background: var(--xp-accent-soft);
+}
+
+.xp-statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 0 6px 6px;
+  border-top: 1px solid var(--xp-border-soft);
+  font-size: 11px;
+  color: var(--xp-muted);
+}
+
+.xp-statusbar__panel {
+  padding: 2px 8px;
+  border: 1px solid var(--xp-border-soft);
+  border-radius: 1px;
+  background: var(--xp-face-2);
+  box-shadow: inset 1px 1px 0 rgba(127, 127, 127, 0.12);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Controls                                                            */
+/* ------------------------------------------------------------------ */
+
+.xp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 27px;
+  padding: 3px 14px;
+  border: 1px solid var(--xp-btn-border);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f4ee 45%, #e6e3d5 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #000000;
+  font-family: Tahoma, "Segoe UI", Verdana, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    box-shadow 0.12s ease,
+    background 0.12s ease;
+}
+
+.xp-btn:hover {
+  background: linear-gradient(180deg, #fffdf5 0%, #f8f2de 50%, #ebdfbf 100%);
+  box-shadow:
+    inset 0 0 0 1px #f7c65a,
+    0 0 0 1px #f7c65a;
+}
+
+.xp-btn:active {
+  background: linear-gradient(180deg, #e2dfd1 0%, #eeece2 100%);
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.xp-btn:focus-visible {
+  outline: 1px dotted #000000;
+  outline-offset: 2px;
+}
+
+.xp-btn--primary {
+  box-shadow:
+    inset 0 0 0 1px #8fb9ff,
+    0 0 0 1px #2d7dff;
+}
+
+.xp-btn--primary:hover {
+  box-shadow:
+    inset 0 0 0 1px #f7c65a,
+    0 0 0 1px #2d7dff;
+}
+
+.xp-btn--sm {
+  min-height: 23px;
+  padding: 2px 9px;
+  font-size: 11px;
+}
+
+.dark .xp-btn {
+  background: linear-gradient(180deg, #465064 0%, #364052 48%, #2a3241 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: #eef2f8;
+}
+
+.dark .xp-btn:hover {
+  background: linear-gradient(180deg, #525d73 0%, #3c4659 48%, #2f3848 100%);
+  box-shadow:
+    inset 0 0 0 1px #f0b25a,
+    0 0 0 1px rgba(240, 178, 90, 0.65);
+}
+
+.dark .xp-btn:active {
+  background: linear-gradient(180deg, #262e3c 0%, #303949 100%);
+}
+
+.dark .xp-btn:focus-visible {
+  outline-color: #ffffff;
+}
+
+.dark .xp-btn--primary {
+  box-shadow:
+    inset 0 0 0 1px #8fb9ff,
+    0 0 0 1px #4d8dff;
+}
+
+.xp-field {
+  border: 1px solid var(--xp-border);
+  border-radius: 1px;
+  background: var(--xp-sunken);
+  box-shadow: inset 1px 1px 1px rgba(0, 0, 0, 0.12);
+  color: var(--xp-text);
+}
+
+.xp-group {
+  min-width: 0;
+  margin: 0;
+  padding: 11px 13px 12px;
+  border: 1px solid var(--xp-border-soft);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.xp-group > legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--xp-text);
+}
+
+.xp-numbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--xp-btn-border);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffffff 0%, #ece9db 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  color: var(--xp-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dark .xp-numbox {
+  background: linear-gradient(180deg, #3d4759 0%, #2b3342 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: var(--xp-accent-2);
+}
+
+/* Classic segmented XP progress bar */
+.xp-progress {
+  height: 18px;
+  padding: 2px;
+  overflow: hidden;
+  border: 1px solid var(--xp-border);
+  border-radius: 2px;
+  background: var(--xp-sunken);
+  box-shadow: inset 1px 1px 1px rgba(0, 0, 0, 0.12);
+}
+
+.xp-progress__bar {
+  height: 100%;
+  background-color: transparent;
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 8px, var(--xp-sunken) 8px 10px),
+    linear-gradient(180deg, #a5eca5 0%, #55cf55 20%, #2fae2f 55%, #49c749 88%, #2a9d2a 100%);
+}
+
+.dark .xp-progress__bar {
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 8px, var(--xp-sunken) 8px 10px),
+    linear-gradient(180deg, #8be59b 0%, #44c35a 22%, #2aa241 58%, #39b951 88%, #218c36 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Taskbar                                                             */
+/* ------------------------------------------------------------------ */
+
+.xp-taskbar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  border-top: 1px solid #4a9bff;
+  background: linear-gradient(180deg, #3d8cf5 0%, #245edc 8%, #2258d0 20%, #1e50c4 92%, #183fa3 100%);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  font-size: 12px;
+  user-select: none;
+}
+
+.dark .xp-taskbar {
+  border-top-color: #3c4a63;
+  background: linear-gradient(180deg, #2d3648 0%, #1d2330 10%, #171c26 88%, #0f131a 100%);
+}
+
+.xp-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 22px 0 10px;
+  border-radius: 0 12px 12px 0;
+  background: linear-gradient(180deg, #66c466 0%, #3f9f3f 16%, #368f36 50%, #2e7f2e 86%, #256b25 100%);
+  box-shadow:
+    inset -1px -1px 0 rgba(0, 0, 0, 0.25),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.35),
+    2px 0 4px rgba(0, 0, 0, 0.25);
+  color: #ffffff;
+  font-family: Tahoma, "Segoe UI", Verdana, sans-serif;
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 700;
+  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.xp-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.xp-tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  margin-left: auto;
+  padding: 0 10px;
+  border-left: 1px solid #5fc0ff;
+  background: linear-gradient(180deg, #19a0f0 0%, #0e88e0 12%, #0f7fd4 55%, #0d6fc0 100%);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.25);
+}
+
+.dark .xp-tray {
+  border-left-color: #3a475d;
+  background: linear-gradient(180deg, #273142 0%, #1b2330 20%, #141a23 100%);
+}
+
+.xp-tray-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: Tahoma, "Segoe UI", Verdana, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.xp-tray-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.xp-tray-btn:focus-visible {
+  outline: 1px dotted #ffffff;
+  outline-offset: 2px;
+}
+
+/* Subtle XP scrollbars */
+.xp-desktop ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.xp-desktop ::-webkit-scrollbar-track {
+  background: var(--xp-face-2);
+}
+
+.xp-desktop ::-webkit-scrollbar-thumb {
+  border: 3px solid var(--xp-face-2);
+  border-radius: 6px;
+  background: var(--xp-border);
+}
+
+.xp-desktop ::-webkit-scrollbar-thumb:hover {
+  background: var(--xp-muted);
 }

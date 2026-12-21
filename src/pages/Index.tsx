@@ -1,517 +1,811 @@
-import type { LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
+  AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronRight,
+  Copy,
   Download,
-  FileCheck2,
-  Layers,
-  Monitor,
+  FileCode2,
+  FileCog,
+  FileText,
+  Folder,
+  FolderDown,
+  Gauge,
+  HardDrive,
+  Minus,
+  MonitorSmartphone,
+  Moon,
   Network,
-  Radio,
   ShieldCheck,
+  Square,
+  Sun,
   Terminal,
   Wifi,
+  X,
   Zap,
 } from "lucide-react";
 
-type Feature = {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  tag: string;
-};
+/* ------------------------------------------------------------------ */
+/* Content                                                             */
+/* ------------------------------------------------------------------ */
 
-type Step = {
-  number: string;
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  port: string;
-};
+const MENU_ITEMS = ["File", "Edit", "View", "Transfers", "Help"];
 
-const features: Feature[] = [
+const STATS = [
+  { value: "4", label: "parallel TCP streams" },
+  { value: "2 s", label: "discovery heartbeat" },
+  { value: "0", label: "servers or accounts" },
+  { value: "100 GB", label: "max file size" },
+];
+
+const FEATURES = [
   {
-    icon: Radio,
-    title: "Automatic peer discovery",
-    description:
-      "UDP heartbeats every 5 seconds populate a live peer list. Stale peers expire after 15 seconds — no IP addresses to type in.",
-    tag: "Zero config",
+    icon: Wifi,
+    title: "Zero-config discovery",
+    body: "UDP heartbeats on port 45678 announce each device every two seconds. Peers appear within a second and expire after 15 s of silence, so the list stays honest when someone closes the lid.",
   },
   {
-    icon: Network,
-    title: "Reliable control channel",
-    description:
-      "JSON request, accept, and reject messages are framed with a 4-byte length prefix over TCP, so messages never bleed together.",
-    tag: "TCP framing",
-  },
-  {
-    icon: Layers,
-    title: "Parallel chunk streaming",
-    description:
-      "Up to 4 TCP streams move contiguous 8 MB chunks with 256 KB buffers, saturating links that choke a single connection.",
-    tag: "4 streams",
+    icon: Zap,
+    title: "Parallel chunk transfer",
+    body: "Files are split into balanced ranges across up to four TCP connections, each stream requesting its exact chunk index. Constant memory, no waiting on a single socket.",
   },
   {
     icon: ShieldCheck,
-    title: "SHA-256 verification",
-    description:
-      "The sender hashes the file before transfer; the receiver hashes it again afterwards and reports the result in the activity log.",
-    tag: "Integrity",
+    title: "SHA-256 on both ends",
+    body: "The sender hashes the file before offering it, the receiver hashes what it saved and reports back. Both windows only show “checksum verified” when the bytes really match.",
   },
   {
-    icon: Download,
-    title: "Files up to 5 GB",
-    description:
-      "Streaming I/O and a pre-allocated temporary file keep memory flat. The final name appears only once every byte has arrived.",
-    tag: "Large files",
+    icon: HardDrive,
+    title: "Safe by design",
+    body: "Peer-supplied names are reduced to safe leaf names, reserved device names are escaped, existing files are never overwritten, and disk space is checked before the prompt.",
   },
   {
-    icon: Monitor,
-    title: "MVVM WPF interface",
-    description:
-      "A clean Windows desktop UI with an online-user list, accept/reject dialog, live progress, and a timestamped activity log.",
-    tag: "Windows app",
+    icon: FolderDown,
+    title: "Atomic downloads",
+    body: "Data lands in a .part file and is moved into place only after every byte arrives. Cancelled, failed or corrupt transfers delete their partial data instead of leaving debris.",
+  },
+  {
+    icon: MonitorSmartphone,
+    title: "Clean WPF interface",
+    body: "A minimal themed window with an initials avatar list, live speed, status states, accept/decline dialog, one-click Downloads folder and an auto-scrolling activity log.",
   },
 ];
 
-const steps: Step[] = [
+const STEPS = [
   {
-    number: "01",
-    icon: Wifi,
-    title: "Discover",
-    description:
-      "Each app broadcasts its name, IP, and control port. Peers appear automatically.",
-    port: "UDP 45678",
+    title: "Both devices announce themselves",
+    body: "Each instance broadcasts a heartbeat with its display name, LAN address and control port. Directed subnet broadcasts are sent alongside 255.255.255.255, and a new peer triggers an immediate announcement.",
+    tag: "UDP 45678",
   },
   {
-    number: "02",
-    icon: Network,
-    title: "Negotiate",
-    description:
-      "The sender asks permission with filename, size, hash, and data port. The receiver accepts or rejects.",
-    port: "TCP 40000–49999",
+    title: "The sender offers a file",
+    body: "Pick a device, choose a file. The app hashes it, binds its data listener first — so the peer can connect immediately — then sends the offer over the control channel.",
+    tag: "TCP 40000–49999",
   },
   {
-    number: "03",
-    icon: Zap,
-    title: "Transfer",
-    description:
-      "Up to four connections write non-overlapping byte ranges into a pre-allocated file.",
-    port: "TCP 50000–60000",
+    title: "The receiver decides",
+    body: "A dialog shows who is sending, the file name, its size and where it will be saved. Accepting starts the download in the background; declining returns the reason to the sender.",
+    tag: "file_request → file_accept",
   },
   {
-    number: "04",
-    icon: FileCheck2,
-    title: "Verify",
-    description:
-      "After the temp file is renamed, SHA-256 is recomputed and compared with the request.",
-    port: "SHA-256",
+    title: "Streams fill in the file",
+    body: "Up to four connections each send a 4-byte chunk index and stream that byte range. The receiver writes through one shared file handle into a unique temporary file.",
+    tag: "ephemeral TCP",
+  },
+  {
+    title: "Both sides verify",
+    body: "The receiver hashes the finished file, compares it with the offer and reports the result back. A mismatch discards the file and flags the transfer on both machines.",
+    tag: "transfer_complete",
   },
 ];
 
-const firewallRows = [
-  { protocol: "UDP", ports: "45678", direction: "Inbound + outbound", purpose: "Peer discovery heartbeats" },
-  { protocol: "TCP", ports: "40000–49999", direction: "Inbound on receiver", purpose: "Control messages and transfer negotiation" },
-  { protocol: "TCP", ports: "50000–60000", direction: "Inbound on sender", purpose: "Parallel file data streams" },
+const TREE = [
+  { name: "src/lan-transfer-source/", depth: 0, kind: "folder" as const },
+  { name: "LanTransfer.csproj", note: "net8.0-windows · WPF", depth: 1, kind: "file" as const },
+  { name: "App.xaml", note: "theme resources & styles", depth: 1, kind: "file" as const },
+  { name: "App.xaml.cs", note: "startup, --name parsing", depth: 1, kind: "file" as const },
+  { name: "Models/", depth: 1, kind: "folder" as const },
+  { name: "User.cs", note: "peer model, avatar initials", depth: 2, kind: "file" as const },
+  { name: "Protocol/", depth: 1, kind: "folder" as const },
+  { name: "MessageModels.cs", note: "wire messages, JSON, limits", depth: 2, kind: "file" as const },
+  { name: "Utils/", depth: 1, kind: "folder" as const },
+  { name: "ChecksumHelper.cs", note: "streaming SHA-256", depth: 2, kind: "file" as const },
+  { name: "AppSettings.cs", note: "remember display name", depth: 2, kind: "file" as const },
+  { name: "Networking/", depth: 1, kind: "folder" as const },
+  { name: "NetworkHelper.cs", note: "local IP + broadcast targets", depth: 2, kind: "file" as const },
+  { name: "DiscoveryService.cs", note: "UDP heartbeat, expiry, rename", depth: 2, kind: "file" as const },
+  { name: "ControlService.cs", note: "TCP control channel", depth: 2, kind: "file" as const },
+  { name: "TransferService.cs", note: "plan, sender, receiver", depth: 2, kind: "file" as const },
+  { name: "ViewModels/", depth: 1, kind: "folder" as const },
+  { name: "MainViewModel.cs", note: "orchestration & validation", depth: 2, kind: "file" as const },
+  { name: "Views/", depth: 1, kind: "folder" as const },
+  { name: "MainWindow.xaml(.cs)", note: "devices, progress, log", depth: 2, kind: "file" as const },
+  { name: "NameDialog.xaml(.cs)", note: "startup / rename prompt", depth: 2, kind: "file" as const },
+  { name: "IncomingTransferDialog.xaml(.cs)", note: "accept or decline", depth: 2, kind: "file" as const },
+  { name: "tests/LanTransfer.Tests/", depth: 0, kind: "folder" as const },
+  { name: "Program.cs", note: "8 loopback test groups", depth: 1, kind: "file" as const },
 ];
 
-const navLinks = [
-  { label: "Features", href: "#features" },
-  { label: "Architecture", href: "#architecture" },
-  { label: "Quick start", href: "#quick-start" },
-  { label: "Firewall", href: "#firewall" },
+const COMMANDS = [
+  { label: "Run from source", command: "dotnet run --project src/lan-transfer-source" },
+  { label: "Release build", command: "dotnet build src/lan-transfer-source -c Release" },
+  {
+    label: "Single-file publish",
+    command:
+      "dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o release",
+  },
+  { label: "Run the test suite", command: "dotnet run --project tests/LanTransfer.Tests -c Release" },
 ];
 
-const Index = () => (
-  <div className="min-h-screen bg-slate-950 text-slate-100 antialiased">
-    {/* Navigation */}
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-slate-950/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-        <a href="#top" className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30">
-            <Radio className="h-5 w-5" />
-          </span>
-          <span className="text-sm font-semibold tracking-tight sm:text-base">
-            LanTransfer <span className="text-sky-400">Buddy</span>
-          </span>
-        </a>
-        <nav className="hidden items-center gap-7 text-sm text-slate-400 md:flex">
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="transition-colors hover:text-white"
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
-        <a
-          href="#quick-start"
-          className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400"
-        >
-          Get started
-          <ArrowRight className="h-4 w-4" />
-        </a>
+const CHECKLIST = [
+  "Both devices on the same Wi-Fi, hotspot or LAN subnet",
+  "Allow the app on Private networks when Windows Firewall asks",
+  "Launch twice on one PC (--name Alice / --name Bob) to try it locally",
+];
+
+const CHECKS = [
+  "SHA-256 known vectors, streaming progress, size formatting",
+  "Chunk planning from 0 B to 100 GB — contiguous, 1–4 streams",
+  "Control channel accept, reject reason and verification ack",
+  "Transfers at 0 B, 1 B, 513 B, 100 KB, 8 MB, 8.01 MB and 33 MB",
+  "Cancelled receives leave no files and no .part leftovers",
+  "Bogus chunk indices and silent connections cannot stall a transfer",
+  "Two local discovery instances find each other and drop after expiry",
+  "Full offer → accept → transfer → verify → ack flow",
+];
+
+const ENGINEERING_NOTES = [
+  {
+    title: "Services are testable",
+    body: "Discovery, control and transfer classes run headless, so the loopback test suite exercises the real sockets rather than mocks.",
+  },
+  {
+    title: "One operation at a time",
+    body: "An atomic gate rejects a second transfer with a clear reason instead of interleaving progress, files and cancellation tokens.",
+  },
+  {
+    title: "UI thread discipline",
+    body: "Every property change from a socket thread is marshalled to the dispatcher, so progress and dialogs never race the window.",
+  },
+];
+
+const LIMITS = [
+  "One transfer at a time; busy peers decline with a reason.",
+  "No resume after interruption — restart the transfer.",
+  "Single broadcast domain; no NAT traversal or cross-subnet routing.",
+  "WPF UI is Windows-only; the networking layer is portable .NET 8.",
+];
+
+/* ------------------------------------------------------------------ */
+/* Theme hook                                                          */
+/* ------------------------------------------------------------------ */
+
+type Theme = "light" | "dark";
+const THEME_KEY = "lan-buddy-theme";
+
+function readInitialTheme(): Theme {
+  try {
+    const query = new URLSearchParams(window.location.search).get("theme");
+    if (query === "light" || query === "dark") return query;
+  } catch {
+    /* ignore malformed URLs */
+  }
+  try {
+    const stored = window.localStorage.getItem(THEME_KEY);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    /* storage may be blocked */
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(readInitialTheme);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", theme === "dark");
+    root.style.colorScheme = theme;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
+
+  return [theme, () => setTheme((current) => (current === "dark" ? "light" : "dark"))];
+}
+
+/* ------------------------------------------------------------------ */
+/* XP building blocks                                                  */
+/* ------------------------------------------------------------------ */
+
+function TitleBar({ title, icon, variant = "window" }: { title: string; icon?: ReactNode; variant?: "window" | "dialog" }) {
+  return (
+    <div className="xp-titlebar">
+      {icon}
+      <span className="truncate">{title}</span>
+      <div className="ml-auto flex shrink-0 items-center gap-[2px]">
+        {variant === "window" && (
+          <>
+            <span className="xp-title-btn" aria-hidden="true">
+              <Minus className="h-3 w-3" strokeWidth={2.6} />
+            </span>
+            <span className="xp-title-btn" aria-hidden="true">
+              <Square className="h-2.5 w-2.5" strokeWidth={2.4} />
+            </span>
+          </>
+        )}
+        <span className="xp-title-btn xp-title-btn--close" aria-hidden="true">
+          <X className="h-3 w-3" strokeWidth={2.8} />
+        </span>
       </div>
-    </header>
+    </div>
+  );
+}
 
-    <main id="top">
-      {/* Hero */}
-      <section className="relative overflow-hidden border-b border-white/5">
-        <div className="pointer-events-none absolute -top-40 left-1/2 h-96 w-[52rem] -translate-x-1/2 rounded-full bg-sky-500/10 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl gap-12 px-5 py-20 lg:grid-cols-2 lg:items-center lg:py-28">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-400/10 px-3 py-1 text-xs font-medium text-sky-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-              Windows · .NET 8 · WPF · MIT licensed
-            </div>
-            <h1 className="mt-6 text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-6xl">
-              Move files across your LAN
-              <span className="block text-sky-400">without the cloud.</span>
-            </h1>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
-              LanTransfer Buddy finds other computers on your network automatically and sends
-              files up to 5 GB through four parallel TCP streams — with SHA-256 checking at the
-              other end. No accounts, no uploads, no configuration.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <a
-                href="#quick-start"
-                className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400"
-              >
-                Build the desktop app
-                <ArrowRight className="h-4 w-4" />
-              </a>
-              <a
-                href="#architecture"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-5 py-3 text-sm font-semibold text-slate-200 transition-colors hover:border-white/30 hover:bg-white/5"
-              >
-                See how it works
-                <ChevronRight className="h-4 w-4" />
-              </a>
-            </div>
-            <div className="mt-12 grid max-w-lg grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-4">
-              {[
-                { value: "4", label: "parallel streams" },
-                { value: "8 MB", label: "per chunk" },
-                { value: "256 KB", label: "I/O buffer" },
-                { value: "5 GB", label: "max file" },
-              ].map((stat) => (
-                <div key={stat.label} className="bg-slate-950 px-3 py-4 text-center">
-                  <div className="text-lg font-semibold text-white">{stat.value}</div>
-                  <div className="mt-1 text-[11px] uppercase tracking-wide text-slate-500">
-                    {stat.label}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+interface XPWindowProps {
+  title: string;
+  icon?: ReactNode;
+  variant?: "window" | "dialog";
+  className?: string;
+  children: ReactNode;
+}
 
-          {/* Terminal-style transfer panel */}
-          <div className="relative">
-            <div className="absolute -inset-4 rounded-3xl bg-gradient-to-br from-sky-500/10 to-transparent blur-2xl" />
-            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-slate-900/90 shadow-2xl shadow-black/40">
-              <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400/70" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
-                </div>
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <Terminal className="h-3.5 w-3.5" />
-                  PowerShell — LAN session
-                </div>
-              </div>
-              <div className="space-y-4 p-5 font-mono text-xs leading-relaxed sm:p-6 sm:text-sm">
-                <div>
-                  <p className="text-slate-500"># build the WPF app from the repo root</p>
-                  <p className="mt-1 text-slate-200">
-                    <span className="text-sky-400">$</span> dotnet build desktop/LanTransfer/LanTransfer.csproj
-                  </p>
-                </div>
-                <div>
-                  <p className="text-slate-500"># start it on both machines</p>
-                  <p className="mt-1 text-slate-200">
-                    <span className="text-sky-400">$</span> dotnet run --project desktop/LanTransfer/LanTransfer.csproj
-                  </p>
-                </div>
-                <div className="rounded-lg border border-white/10 bg-slate-950/70 p-4">
-                  <p className="text-slate-500">[11:42:03] Started as &quot;studio-pc&quot; on port 42117</p>
-                  <p className="text-slate-500">[11:42:08] Peer found: lab-laptop (192.168.1.24)</p>
-                  <p className="text-slate-300">[11:42:19] Peer accepted. Sending 2.4 GB…</p>
-                  <p className="text-slate-300">[11:42:47] Progress: 1.8 GB / 2.4 GB (75.0%)</p>
-                  <p className="text-emerald-400">[11:43:01] Received — checksum verified ✓</p>
-                </div>
-                <div className="flex items-center gap-2 text-slate-500">
-                  <Check className="h-4 w-4 text-emerald-400" />
-                  Direct peer-to-peer. Nothing leaves the LAN.
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+function XPWindow({ title, icon, variant = "window", className = "", children }: XPWindowProps) {
+  return (
+    <section className={`xp-window ${variant === "dialog" ? "xp-window--compact" : ""} ${className}`}>
+      <TitleBar title={title} icon={icon} variant={variant} />
+      {children}
+    </section>
+  );
+}
 
-      {/* Features */}
-      <section id="features" className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-400">
-            Why LanTransfer Buddy
-          </p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-            Built for the way labs and classrooms actually share files
-          </h2>
-          <p className="mt-4 text-slate-400">
-            A small, focused protocol with sensible defaults: automatic discovery, parallel
-            streaming, and verification you can see in the log.
-          </p>
-        </div>
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature) => {
-            const Icon = feature.icon;
-            return (
-              <article
-                key={feature.title}
-                className="group rounded-2xl border border-white/10 bg-white/[0.03] p-6 transition-colors hover:border-sky-400/40 hover:bg-white/[0.06]"
-              >
-                <div className="flex items-start justify-between">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/10 text-sky-300 ring-1 ring-sky-400/20">
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                    {feature.tag}
-                  </span>
-                </div>
-                <h3 className="mt-5 text-base font-semibold text-white">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">
-                  {feature.description}
-                </p>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
 
-      {/* Architecture */}
-      <section id="architecture" className="border-y border-white/5 bg-slate-900/40">
-        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-400">
-                Architecture
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard blocked — command remains selectable */
+    }
+  };
+
+  return (
+    <button type="button" onClick={copy} className="xp-btn xp-btn--sm shrink-0" aria-label="Copy command">
+      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero app mockup                                                     */
+/* ------------------------------------------------------------------ */
+
+function AppMockup() {
+  return (
+    <div className="relative mx-auto w-full max-w-[440px]">
+      {/* Main app window */}
+      <XPWindow
+        title="LAN Transfer Buddy"
+        variant="dialog"
+        className="w-[96%]"
+        icon={<ArrowLeftRight className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />}
+      >
+        <div className="space-y-2.5 p-3">
+          {/* app header */}
+          <div className="flex items-center gap-2.5 border-b border-[color:var(--xp-border-soft)] pb-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] bg-[color:var(--xp-accent)] text-white">
+              <ArrowLeftRight className="h-4 w-4 -translate-y-px" strokeWidth={2.6} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] font-bold leading-tight">LAN Transfer Buddy</p>
+              <p className="truncate text-[10.5px] text-[color:var(--xp-muted)]">
+                You are <span className="font-bold text-[color:var(--xp-text)]">Alice</span> ·
+                192.168.0.104:40508
               </p>
-              <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-                Four stages, one direct connection
-              </h2>
-            </div>
-            <p className="max-w-md text-sm leading-relaxed text-slate-400">
-              Every stage has a single responsibility, so failures are easy to spot in the
-              activity log and no component needs a central server.
-            </p>
-          </div>
-
-          <div className="mt-12 grid gap-4 md:grid-cols-4">
-            {steps.map((step, index) => {
-              const Icon = step.icon;
-              return (
-                <div key={step.number} className="relative">
-                  <div className="h-full rounded-2xl border border-white/10 bg-slate-950/60 p-5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs text-slate-500">{step.number}</span>
-                      <Icon className="h-5 w-5 text-sky-300" />
-                    </div>
-                    <h3 className="mt-5 text-lg font-semibold text-white">{step.title}</h3>
-                    <p className="mt-2 min-h-[4.5rem] text-sm leading-relaxed text-slate-400">
-                      {step.description}
-                    </p>
-                    <span className="mt-4 inline-block rounded-md bg-white/5 px-2.5 py-1 font-mono text-[11px] text-sky-300">
-                      {step.port}
-                    </span>
-                  </div>
-                  {index < steps.length - 1 && (
-                    <ChevronRight className="absolute -right-3 top-1/2 hidden h-5 w-5 -translate-y-1/2 text-slate-600 md:block" />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-white/10 bg-white/[0.02] px-5 py-4 text-sm text-slate-400">
-            <span className="text-slate-200">Wire path</span>
-            <span className="font-mono text-xs">WPF View → MainViewModel → Discovery / Control / Transfer services</span>
-            <span className="hidden h-4 w-px bg-white/10 sm:block" />
-            <span className="font-mono text-xs">SHA-256 before send · SHA-256 after receive</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Quick start */}
-      <section id="quick-start" className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
-        <div className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-400">
-            Quick start
-          </p>
-          <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-            From clone to first transfer
-          </h2>
-          <p className="mt-4 text-slate-400">
-            Requirements: Windows 10/11, the .NET 8 SDK, and two machines on the same LAN.
-            Visual Studio 2022 is optional. Node.js is only needed for this documentation site.
-          </p>
-        </div>
-
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Terminal className="h-4 w-4 text-sky-300" />
-              Desktop app — command line
-            </div>
-            <ol className="mt-5 space-y-3 text-sm text-slate-400">
-              {[
-                "Clone the repository and open a terminal in its root folder.",
-                "Build the SDK-style project directly — no file copying or NuGet restore steps.",
-                "Run one instance on each machine and enter a different display name.",
-                "Select the peer, choose a file, and accept the request on the other machine.",
-              ].map((item, index) => (
-                <li key={item} className="flex gap-3">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-sky-500/15 font-mono text-[10px] text-sky-300">
-                    {index + 1}
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-6 overflow-x-auto rounded-xl border border-white/10 bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-300">
-              <p className="text-slate-500"># from the repository root</p>
-              <p><span className="text-sky-400">$</span> dotnet build desktop/LanTransfer/LanTransfer.csproj -c Release</p>
-              <p><span className="text-sky-400">$</span> dotnet run --project desktop/LanTransfer/LanTransfer.csproj</p>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white">
-              <Monitor className="h-4 w-4 text-sky-300" />
-              Visual Studio &amp; this docs site
-            </div>
-            <div className="mt-5 space-y-5 text-sm text-slate-400">
-              <div>
-                <h3 className="font-medium text-slate-200">Visual Studio 2022</h3>
-                <p className="mt-1">
-                  Open <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-sky-300">desktop/LanTransfer/LanTransfer.csproj</code>,
-                  select Debug or Release, and press <kbd className="rounded border border-white/15 px-1.5 py-0.5 font-mono text-[11px]">F5</kbd>.
-                  The .NET desktop development workload is required.
-                </p>
+          {/* nearby devices */}
+          <fieldset className="xp-group px-2.5 py-2">
+            <legend className="!text-[11px]">
+              Nearby devices
+              <span className="ml-1 rounded-[2px] border border-[color:var(--xp-border)] bg-[color:var(--xp-face-2)] px-1.5 py-px text-[9.5px] font-bold text-[color:var(--xp-accent)]">
+                1 online
+              </span>
+            </legend>
+            <div className="flex items-center gap-2 rounded-[2px] bg-[color:var(--xp-select)] px-2 py-1.5 text-white">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/40 bg-white/15 text-[10.5px] font-bold">
+                BO
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11.5px] font-bold leading-tight">Bob</p>
+                <p className="truncate text-[9.5px] opacity-80">192.168.0.104:45520</p>
               </div>
-              <div>
-                <h3 className="font-medium text-slate-200">Documentation site</h3>
-                <p className="mt-1">
-                  This React/Vite page is optional. It uses existing Tailwind and lucide-react
-                  dependencies only.
-                </p>
-              </div>
+              <span className="flex items-center gap-1 text-[9.5px]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#86efac]" />
+                Online
+              </span>
             </div>
-            <div className="mt-6 overflow-x-auto rounded-xl border border-white/10 bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-300">
-              <p><span className="text-sky-400">$</span> npm install</p>
-              <p><span className="text-sky-400">$</span> npm run dev</p>
-              <p><span className="text-sky-400">$</span> npm test</p>
+          </fieldset>
+
+          {/* transfer */}
+          <fieldset className="xp-group px-2.5 py-2">
+            <legend className="!text-[11px]">Transfer</legend>
+            <p className="truncate text-[11px] font-bold">Sending “report.pdf” to Bob…</p>
+            <div className="xp-progress mt-2 h-[16px]">
+              <div className="xp-progress__bar w-[62%]" />
             </div>
-            <div className="mt-6 rounded-lg border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-relaxed text-amber-200/80">
-              Scope note: discovery uses LAN broadcast, data is unencrypted, there is no resume,
-              and the UI runs one transfer at a time. See the architecture docs before using it
-              on an untrusted network.
+            <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[color:var(--xp-muted)]">
+              <span>6.2 MB of 10 MB · 62% · 3.4 MB/s</span>
+              <span className="font-mono">4 streams</span>
+            </div>
+            <div className="mt-2 flex justify-end gap-1.5">
+              <span className="xp-btn xp-btn--sm pointer-events-none">Cancel</span>
+              <span className="xp-btn xp-btn--sm xp-btn--primary pointer-events-none">Send file…</span>
+            </div>
+          </fieldset>
+
+          {/* activity log */}
+          <div>
+            <p className="mb-1 text-[10.5px] font-bold">Activity</p>
+            <div className="xp-field space-y-0.5 px-2 py-1.5 font-mono text-[9.5px] leading-relaxed text-[color:var(--xp-muted)]">
+              <p>[14:45:30] Ready as “Alice” — listening on 192.168.0.104:40508</p>
+              <p>[14:45:30] Discovered Bob (192.168.0.104)</p>
+              <p>[14:46:02] Offering “report.pdf” (10 MB) to Bob…</p>
+              <p className="text-[color:var(--xp-green)]">[14:46:22] Receiver verified “report.pdf” ✓</p>
             </div>
           </div>
         </div>
-      </section>
+      </XPWindow>
 
-      {/* Firewall */}
-      <section id="firewall" className="border-y border-white/5 bg-slate-900/40">
-        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-400">
-              Networking
+      {/* Incoming dialog, layered in front */}
+      <XPWindow
+        title="Incoming file"
+        variant="dialog"
+        className="relative z-10 -mt-1 ml-auto w-[82%]"
+        icon={<Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />}
+      >
+        <div className="p-3">
+          <div className="flex gap-2.5">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[color:var(--xp-border)] bg-[color:var(--xp-accent-soft)] text-[color:var(--xp-accent)]">
+              <ArrowLeftRight className="h-4 w-4" strokeWidth={2.6} />
+            </span>
+            <p className="text-[11px] leading-relaxed">
+              <span className="font-bold">Alice</span> wants to send{" "}
+              <span className="font-bold">“report.pdf”</span> (10 MB) to your Downloads folder.
             </p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-              Firewall ports
-            </h2>
-            <p className="mt-4 text-slate-400">
-              Allow these ports on both machines. Control and data ports are chosen randomly
-              inside their documented ranges at startup.
-            </p>
           </div>
-
-          <div className="mt-10 overflow-x-auto rounded-2xl border border-white/10">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-white/5 text-xs uppercase tracking-wide text-slate-400">
-                <tr>
-                  <th className="px-5 py-4 font-medium">Protocol</th>
-                  <th className="px-5 py-4 font-medium">Port(s)</th>
-                  <th className="px-5 py-4 font-medium">Direction</th>
-                  <th className="px-5 py-4 font-medium">Purpose</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {firewallRows.map((row) => (
-                  <tr key={row.ports} className="text-slate-300">
-                    <td className="px-5 py-4 font-mono text-sky-300">{row.protocol}</td>
-                    <td className="px-5 py-4 font-mono">{row.ports}</td>
-                    <td className="px-5 py-4 text-slate-400">{row.direction}</td>
-                    <td className="px-5 py-4 text-slate-400">{row.purpose}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mt-6 overflow-x-auto rounded-xl border border-white/10 bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-400">
-            <p className="text-slate-500"># Windows Defender Firewall — run as Administrator</p>
-            <p>netsh advfirewall firewall add rule name=&quot;LAN Transfer - Discovery&quot; dir=in action=allow protocol=UDP localport=45678</p>
-            <p>netsh advfirewall firewall add rule name=&quot;LAN Transfer - Control&quot; dir=in action=allow protocol=TCP localport=40000-49999</p>
-            <p>netsh advfirewall firewall add rule name=&quot;LAN Transfer - Data&quot; dir=in action=allow protocol=TCP localport=50000-60000</p>
+          <div className="mt-2.5 flex justify-end gap-1.5">
+            <span className="xp-btn xp-btn--sm pointer-events-none">Decline</span>
+            <span className="xp-btn xp-btn--sm xp-btn--primary pointer-events-none">Accept</span>
           </div>
         </div>
-      </section>
+      </XPWindow>
+    </div>
+  );
+}
 
-      {/* Closing CTA */}
-      <section className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
-        <div className="relative overflow-hidden rounded-3xl border border-sky-400/20 bg-gradient-to-br from-sky-500/10 via-slate-900 to-slate-900 px-6 py-12 text-center sm:px-12">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Your LAN is already fast enough
-          </h2>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-slate-400 sm:text-base">
-            Skip the upload, the sign-in, and the size limit. Build the desktop app and send the
-            file directly to the person sitting across the room.
-          </p>
-          <a
-            href="#quick-start"
-            className="mt-8 inline-flex items-center gap-2 rounded-lg bg-sky-500 px-5 py-3 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400"
-          >
-            Start the quick guide
-            <ArrowRight className="h-4 w-4" />
-          </a>
-        </div>
-      </section>
-    </main>
+/* ------------------------------------------------------------------ */
+/* Taskbar                                                             */
+/* ------------------------------------------------------------------ */
 
-    <footer className="border-t border-white/10">
-      <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          <Radio className="h-4 w-4 text-sky-400" />
-          <span className="text-slate-300">LanTransfer Buddy</span>
-          <span>· MIT © 2026 Sakshamcozykun</span>
-        </div>
-        <div className="flex flex-wrap gap-5">
-          {navLinks.map((link) => (
-            <a key={link.href} href={link.href} className="transition-colors hover:text-slate-200">
-              {link.label}
-            </a>
-          ))}
-        </div>
+function WindowsFlag() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path d="M1.4 3.1 7 2.3v5.2H1.4z" fill="#F25022" />
+      <path d="M7.9 2.2 14.6 1.3v6.2H7.9z" fill="#7FBA00" />
+      <path d="M1.4 8.5H7v5.2l-5.6-.8z" fill="#00A4EF" />
+      <path d="M7.9 8.5h6.7v6.2l-6.7-.9z" fill="#FFB900" />
+    </svg>
+  );
+}
+
+function Taskbar({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 20_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const time = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const nextTheme = theme === "dark" ? "light" : "dark";
+
+  return (
+    <footer className="xp-taskbar" aria-label="Taskbar">
+      <div className="xp-start" aria-hidden="true">
+        <WindowsFlag />
+        start
+      </div>
+
+      <span className="mx-0.5 hidden h-6 w-px bg-black/25 sm:block" aria-hidden="true" />
+
+      <div className="xp-task hidden sm:inline-flex" aria-hidden="true">
+        <span className="inline-flex h-4 w-4 items-center justify-center rounded-[2px] bg-[#0054e3] text-white">
+          <ArrowLeftRight className="h-2.5 w-2.5" strokeWidth={3} />
+        </span>
+        LAN Transfer Buddy
+      </div>
+
+      <div className="xp-tray">
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="xp-tray-btn"
+          aria-label={`Switch to ${nextTheme} mode`}
+          title={`Switch to ${nextTheme} mode`}
+        >
+          {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          {theme === "dark" ? "Light" : "Dark"}
+        </button>
+        <span className="hidden text-[12px] tabular-nums sm:inline" aria-label="Current time">
+          {time}
+        </span>
       </div>
     </footer>
-  </div>
-);
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
+const Index = () => {
+  const [theme, toggleTheme] = useTheme();
+
+  return (
+    <div className="xp-desktop pb-[58px]">
+      <main className="mx-auto w-full max-w-6xl space-y-10 px-3 pb-10 pt-7 sm:px-6 sm:pt-10">
+        {/* ============================== HERO ============================== */}
+        <XPWindow
+          title="LAN Transfer Buddy"
+          icon={<ArrowLeftRight className="h-4 w-4 shrink-0" strokeWidth={2.6} />}
+        >
+          {/* decorative menu bar */}
+          <div className="xp-menubar" aria-hidden="true">
+            {MENU_ITEMS.map((item) => (
+              <span key={item}>{item}</span>
+            ))}
+          </div>
+
+          <div className="grid items-center gap-9 p-5 sm:p-8 lg:grid-cols-[1.02fr_1fr] lg:gap-10">
+            <div>
+              <span className="inline-flex items-center gap-2 rounded-[2px] border border-[color:var(--xp-border)] bg-[color:var(--xp-face-2)] px-2 py-1 text-[11px] font-bold text-[color:var(--xp-muted)]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--xp-green-bright)]" />
+                Windows 10/11 · .NET 8 · WPF
+              </span>
+
+              <h1 className="mt-4 text-[30px] font-bold leading-[1.12] tracking-tight sm:text-[38px]">
+                Send files straight across
+                <span className="block text-[color:var(--xp-accent)]">your own network.</span>
+              </h1>
+
+              <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-[color:var(--xp-muted)]">
+                LAN Transfer Buddy is a small Windows app that moves files between computers on the same
+                Wi-Fi or LAN — no cloud, no accounts, no cables. Devices find each other automatically,
+                transfers run over parallel connections, and both ends verify the result.
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                <a href="#quick-start" className="xp-btn xp-btn--primary">
+                  <Terminal className="h-3.5 w-3.5" />
+                  Build &amp; run it
+                </a>
+                <a href="#how-it-works" className="xp-btn">
+                  How it works
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+
+              <dl className="mt-8 grid max-w-lg grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
+                {STATS.map((stat) => (
+                  <div key={stat.label}>
+                    <dt className="text-[21px] font-bold leading-none tracking-tight text-[color:var(--xp-accent)]">
+                      {stat.value}
+                    </dt>
+                    <dd className="mt-1.5 text-[11px] leading-snug text-[color:var(--xp-muted)]">
+                      {stat.label}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <AppMockup />
+          </div>
+
+          {/* status bar */}
+          <div className="xp-statusbar" aria-hidden="true">
+            <span className="xp-statusbar__panel">Ready</span>
+            <span className="xp-statusbar__panel hidden sm:inline">UDP 45678 · TCP 40000–49999</span>
+            <span className="xp-statusbar__panel hidden md:inline">SHA-256 verified</span>
+            <span className="xp-statusbar__panel ml-auto">No cloud</span>
+          </div>
+        </XPWindow>
+
+        {/* ============================== FEATURES ============================== */}
+        <section id="features" className="scroll-mt-6">
+          <XPWindow
+            title="Features"
+            icon={<Zap className="h-4 w-4 shrink-0" strokeWidth={2.4} />}
+          >
+            <div className="p-5 sm:p-6">
+              <div className="mb-5 max-w-2xl">
+                <h2 className="text-[20px] font-bold tracking-tight">Small app, careful engineering</h2>
+                <p className="mt-1.5 text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
+                  Everything you need for a reliable transfer between two machines, and nothing you don’t.
+                  No service to install, no pairing codes, no upload step in the middle.
+                </p>
+              </div>
+
+              <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+                {FEATURES.map((feature) => (
+                  <fieldset key={feature.title} className="xp-group">
+                    <legend>
+                      <feature.icon className="h-4 w-4 text-[color:var(--xp-accent)]" strokeWidth={2.4} />
+                      {feature.title}
+                    </legend>
+                    <p className="text-[12px] leading-relaxed text-[color:var(--xp-muted)]">{feature.body}</p>
+                  </fieldset>
+                ))}
+              </div>
+            </div>
+          </XPWindow>
+        </section>
+
+        {/* ============================== HOW IT WORKS ============================== */}
+        <section id="how-it-works" className="scroll-mt-6">
+          <XPWindow
+            title="How it works"
+            icon={<Network className="h-4 w-4 shrink-0" strokeWidth={2.4} />}
+          >
+            <div className="grid gap-7 p-5 sm:p-6 lg:grid-cols-[0.95fr_1.05fr]">
+              <div>
+                <h2 className="text-[20px] font-bold tracking-tight">Five steps, one connection each way</h2>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
+                  Discovery is a tiny UDP heartbeat. Everything else is plain TCP with length-prefixed JSON
+                  control messages and raw byte streams for the file itself.
+                </p>
+
+                {/* Notepad-style protocol sheet */}
+                <div className="xp-field mt-5 overflow-hidden">
+                  <div className="flex items-center justify-between border-b border-[color:var(--xp-border-soft)] bg-[color:var(--xp-face-2)] px-3 py-1.5 text-[11px]">
+                    <span className="font-bold">protocol.txt</span>
+                    <span className="text-[color:var(--xp-muted)]">Notepad</span>
+                  </div>
+                  <div className="space-y-2.5 px-3 py-3 text-[11.5px] leading-relaxed">
+                    <p>
+                      <span className="font-bold text-[color:var(--xp-green)]">UDP :45678</span>{" "}
+                      <span className="text-[color:var(--xp-muted)]">
+                        heartbeat {"{"} name, ip, port, sessionId {"}"}
+                      </span>
+                    </p>
+                    <p>
+                      <span className="font-bold text-[color:var(--xp-accent)]">TCP :40000–49999</span>{" "}
+                      <span className="text-[color:var(--xp-muted)]">
+                        file_request {"{"} name, size, sha256, dataPort {"}"}
+                      </span>
+                    </p>
+                    <p className="pl-[7.4rem] text-[color:var(--xp-muted)]">
+                      → file_accept | file_reject {"{"} reason {"}"}
+                    </p>
+                    <p>
+                      <span className="font-bold text-[color:var(--xp-amber)]">TCP ephemeral ×N</span>{" "}
+                      <span className="text-[color:var(--xp-muted)]">[chunk index][byte range]</span>
+                    </p>
+                    <p>
+                      <span className="font-bold text-[color:var(--xp-green)]">TCP control</span>{" "}
+                      <span className="text-[color:var(--xp-muted)]">
+                        transfer_complete {"{"} success, sha256 {"}"}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <ol className="space-y-3">
+                {STEPS.map((step, index) => (
+                  <li key={step.title} className="flex gap-3">
+                    <span className="xp-numbox mt-0.5 shrink-0">{index + 1}</span>
+                    <div className="min-w-0 flex-1 border-b border-dashed border-[color:var(--xp-border-soft)] pb-3 last:border-0 last:pb-0">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <h3 className="text-[13px] font-bold">{step.title}</h3>
+                        <code className="rounded-[2px] border border-[color:var(--xp-border-soft)] bg-[color:var(--xp-face-2)] px-1.5 py-px text-[10px] text-[color:var(--xp-muted)]">
+                          {step.tag}
+                        </code>
+                      </div>
+                      <p className="mt-1 text-[12px] leading-relaxed text-[color:var(--xp-muted)]">{step.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </XPWindow>
+        </section>
+
+        {/* ============================== PROJECT ============================== */}
+        <section id="project" className="scroll-mt-6">
+          <XPWindow
+            title="LAN Transfer Buddy — Explorer"
+            icon={<Folder className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.4} />}
+          >
+            {/* address bar */}
+            <div className="flex items-center gap-2 border-b border-[color:var(--xp-border-soft)] bg-[color:var(--xp-face-2)] px-3 py-2 text-[11.5px]">
+              <span className="hidden text-[color:var(--xp-muted)] sm:inline">Address</span>
+              <div className="xp-field flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 font-mono text-[11px]">
+                <Folder className="h-3.5 w-3.5 shrink-0 text-[color:var(--xp-accent)]" />
+                <span className="truncate">C:\\LanTransfer\\src\\lan-transfer-source</span>
+              </div>
+            </div>
+
+            <div className="grid lg:grid-cols-[1.08fr_0.92fr]">
+              {/* tree pane */}
+              <div className="overflow-x-auto border-b border-[color:var(--xp-border-soft)] p-3 lg:border-b-0 lg:border-r">
+                {TREE.map((entry, i) => (
+                  <div
+                    key={`${entry.name}-${i}`}
+                    className="flex items-center gap-1.5 whitespace-nowrap py-[3px] text-[11.5px]"
+                    style={{ paddingLeft: entry.depth * 16 }}
+                  >
+                    {entry.kind === "folder" ? (
+                      <Folder className="h-3.5 w-3.5 shrink-0 fill-[#fcd34d] text-[#b8850b]" />
+                    ) : entry.name.endsWith(".xaml") || entry.name.includes(".xaml") ? (
+                      <FileCode2 className="h-3.5 w-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
+                    ) : entry.name.endsWith(".cs") ? (
+                      <FileCode2 className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                    ) : entry.name.endsWith(".csproj") ? (
+                      <FileCog className="h-3.5 w-3.5 shrink-0 text-[color:var(--xp-muted)]" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-[color:var(--xp-muted)]" />
+                    )}
+                    <span className={`font-mono ${entry.kind === "folder" ? "font-bold" : ""}`}>{entry.name}</span>
+                    {entry.note && (
+                      <span className="ml-auto hidden pl-4 text-[10.5px] text-[color:var(--xp-muted)] sm:inline">
+                        {entry.note}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* details pane */}
+              <div className="p-4 sm:p-5">
+                <h2 className="text-[20px] font-bold tracking-tight">A small, readable codebase</h2>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
+                  Networking, protocol and UI are separated cleanly: services own sockets and framing, the
+                  view model owns orchestration and validation, and the views stay declarative.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  {ENGINEERING_NOTES.map((item) => (
+                    <div key={item.title} className="flex gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--xp-green)]" />
+                      <div>
+                        <p className="text-[12.5px] font-bold">{item.title}</p>
+                        <p className="mt-0.5 text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                          {item.body}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </XPWindow>
+        </section>
+
+        {/* ============================== QUICK START ============================== */}
+        <section id="quick-start" className="scroll-mt-6">
+          <XPWindow title="Run" icon={<Terminal className="h-4 w-4 shrink-0" strokeWidth={2.4} />}>
+            <div className="p-5 sm:p-6">
+              <div className="flex items-start gap-3.5">
+                <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[4px] border border-[color:var(--xp-border)] bg-[color:var(--xp-accent-soft)] text-[color:var(--xp-accent)] sm:inline-flex">
+                  <Terminal className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="text-[20px] font-bold tracking-tight">Running in under a minute</h2>
+                  <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
+                    You only need the .NET 8 SDK (or the Desktop Runtime for a published build). Run the app
+                    on two machines, pick a display name, and allow it on private networks when asked.
+                  </p>
+                </div>
+              </div>
+
+              <ul className="mt-4 grid gap-1.5 text-[12px] sm:grid-cols-3">
+                {CHECKLIST.map((item) => (
+                  <li key={item} className="flex items-start gap-2 text-[color:var(--xp-muted)]">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--xp-green)]" strokeWidth={2.8} />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-5 space-y-2.5">
+                {COMMANDS.map((item) => (
+                  <div key={item.label} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
+                    <span className="w-40 shrink-0 text-[12px] font-bold">{item.label}</span>
+                    <code className="xp-field min-w-0 flex-1 overflow-x-auto whitespace-nowrap px-2.5 py-1.5 text-[11.5px]">
+                      {item.command}
+                    </code>
+                    <CopyButton text={item.command} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </XPWindow>
+        </section>
+
+        {/* ============================== TESTS & NOTES ============================== */}
+        <section className="scroll-mt-6">
+          <XPWindow
+            title="Tests &amp; notes"
+            icon={<ShieldCheck className="h-4 w-4 shrink-0" strokeWidth={2.4} />}
+          >
+            <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-2">
+              <fieldset className="xp-group lg:row-span-2">
+                <legend>
+                  <CheckCircle2 className="h-4 w-4 text-[color:var(--xp-green)]" strokeWidth={2.4} />
+                  Verified over real sockets
+                </legend>
+                <p className="mb-3 text-[11px] text-[color:var(--xp-muted)]">
+                  8 test groups · ~20 s · no test packages · real services over loopback
+                </p>
+                <ul className="space-y-2">
+                  {CHECKS.map((check) => (
+                    <li key={check} className="flex items-start gap-2.5 text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--xp-green)]" strokeWidth={2.8} />
+                      {check}
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+
+              <fieldset className="xp-group">
+                <legend>
+                  <AlertTriangle className="h-4 w-4 text-[color:var(--xp-amber)]" strokeWidth={2.4} />
+                  Security model
+                </legend>
+                <p className="text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                  Traffic is <span className="font-bold text-[color:var(--xp-text)]">not encrypted or authenticated</span>.
+                  Anyone on the same network can <em>offer</em> a file, and every offer needs an explicit
+                  accept — but use it on networks you trust. Client isolation on guest Wi-Fi blocks
+                  device-to-device traffic entirely; a phone hotspot is the usual workaround.
+                </p>
+              </fieldset>
+
+              <fieldset className="xp-group">
+                <legend>
+                  <Gauge className="h-4 w-4 text-[color:var(--xp-accent)]" strokeWidth={2.4} />
+                  Known limits
+                </legend>
+                <ul className="space-y-1.5 text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                  {LIMITS.map((limit) => (
+                    <li key={limit}>• {limit}</li>
+                  ))}
+                </ul>
+              </fieldset>
+            </div>
+          </XPWindow>
+        </section>
+
+        {/* small end note */}
+        <p className="px-2 text-center text-[11px] text-white/85 drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
+          LAN Transfer Buddy — peer-to-peer file transfer for Windows. UDP 45678 · TCP 40000–49999
+        </p>
+      </main>
+
+      <Taskbar theme={theme} onToggleTheme={toggleTheme} />
+    </div>
+  );
+};
 
 export default Index;

@@ -1,8 +1,7 @@
 {
   "name": "lan-transfer-buddy",
   "private": true,
-  "version": "1.0.0",
-  "description": "Zero-configuration peer-to-peer LAN file transfer for Windows, built with .NET 8/WPF: UDP discovery, parallel TCP streams, and SHA-256 verification.",
+  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -6,7 +6,7 @@ namespace LanTransfer.Models
 {
     /// <summary>
     /// Represents a discovered peer on the local network.
-    /// Implements INotifyPropertyChanged for WPF data binding.
+    /// Instances owned by the view model are mutated on the UI thread only.
     /// </summary>
     public class User : INotifyPropertyChanged
     {
@@ -20,21 +20,27 @@ namespace LanTransfer.Models
         public string Name
         {
             get => _name;
-            set { _name = value; OnPropertyChanged(); }
+            set
+            {
+                if (_name == value) return;
+                _name = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Initials));
+            }
         }
 
         /// <summary>IPv4 address of the peer.</summary>
         public string IpAddress
         {
             get => _ipAddress;
-            set { _ipAddress = value; OnPropertyChanged(); }
+            set { if (_ipAddress == value) return; _ipAddress = value; OnPropertyChanged(); }
         }
 
         /// <summary>TCP port the peer listens on for control messages.</summary>
         public int ListeningPort
         {
             get => _listeningPort;
-            set { _listeningPort = value; OnPropertyChanged(); }
+            set { if (_listeningPort == value) return; _listeningPort = value; OnPropertyChanged(); }
         }
 
         /// <summary>Unique session GUID to distinguish relaunches of the same user.</summary>
@@ -44,11 +50,27 @@ namespace LanTransfer.Models
             set { _uniqueSessionId = value; OnPropertyChanged(); }
         }
 
-        /// <summary>Timestamp of the last received heartbeat from this peer.</summary>
+        /// <summary>Timestamp of the last received heartbeat from this peer (UTC).</summary>
         public DateTime LastSeen
         {
             get => _lastSeen;
             set { _lastSeen = value; OnPropertyChanged(); }
+        }
+
+        /// <summary>One or two letters shown in the avatar circle.</summary>
+        public string Initials
+        {
+            get
+            {
+                var parts = (_name ?? string.Empty).Split(
+                    new[] { ' ', '.', '_', '-' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) return "?";
+                if (parts.Length == 1)
+                    return parts[0].Length >= 2
+                        ? parts[0].Substring(0, 2).ToUpperInvariant()
+                        : parts[0].ToUpperInvariant();
+                return (char.ToUpperInvariant(parts[0][0]).ToString() + char.ToUpperInvariant(parts[1][0]));
+            }
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -58,6 +80,6 @@ namespace LanTransfer.Models
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        public override string ToString() => $"{Name} ({IpAddress})";
+        public override string ToString() => $"{Name} ({IpAddress}:{ListeningPort})";
     }
 }
