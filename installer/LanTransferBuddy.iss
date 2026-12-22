@@ -16,7 +16,7 @@
 ;   - registers an uninstaller (also removes the firewall rule)
 
 #ifndef AppVersion
-  #define AppVersion "2.1.0"
+  #define AppVersion "2.2.0"
 #endif
 #define AppName "LAN Transfer Buddy"
 #define AppPublisher "Sakshamcozykun"

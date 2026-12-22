@@ -4,7 +4,10 @@ The `v2-speed` work replaced the v1 transfer data plane with a pull-scheduled,
 pipelined TCP engine and added resume plus inline Merkle verification; it shipped as
 **2.0.0** with protocol `LTB2`. The `v2-turbo` follow-up ships as **2.1.0** and adds
 sender read-ahead/overlap plus an opt-in receiver-side **Turbo mode** (8→16 streams,
-pipeline 4). Protocol and integrity checks are unchanged.
+pipeline 4). Protocol and integrity checks are unchanged. **2.2.0** adds the Linux CLI
+and moves the engine unchanged into the portable `LanTransfer.Core` library; the
+numbers below were recorded on Windows before that split and apply to the same engine
+code used by the CLI.
 
 > Note: the benchmark's "Streams" column counts authenticated data connections,
 > including the coordinator connection (so Standard's 4 workers + coordinator shows 5+).

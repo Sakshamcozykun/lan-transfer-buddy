@@ -534,7 +534,7 @@ namespace LanTransfer.ViewModels
                     {
                         string reason = string.IsNullOrWhiteSpace(ack.Reason) ? "Merkle hash mismatch" : ack.Reason.Trim();
                         Log($"[Warning] Sender rejected the integrity of \"{file}\": {reason} — the file was discarded.");
-                        if (!string.IsNullOrEmpty(_pendingReceivePath)) TryDeleteFile(_pendingReceivePath);
+                        if (!string.IsNullOrEmpty(_pendingReceivePath)) TransferRules.TryDeleteFile(_pendingReceivePath);
                         _pendingReceivePath = null;
                         SetStatus("Integrity check failed — file discarded", "Error");
                         ProgressText = "Integrity check failed. The corrupted download was removed.";
@@ -608,7 +608,7 @@ namespace LanTransfer.ViewModels
                 return FileRequestDecision.Reject("This device is busy with another transfer.");
 
             // ---- Validate the untrusted request before touching the UI ----
-            string? invalid = ValidateIncomingRequest(request, out string safeName);
+            string? invalid = TransferRules.ValidateIncomingRequest(request, out string safeName);
             if (invalid != null)
             {
                 Log($"[Warning] Rejected a request from {senderIp}: {invalid}");
@@ -616,7 +616,7 @@ namespace LanTransfer.ViewModels
                 return FileRequestDecision.Reject(invalid);
             }
 
-            string destPath = GetUniqueDestinationPath(_downloadsDir, safeName);
+            string destPath = TransferRules.GetUniqueDestinationPath(_downloadsDir, safeName);
             try
             {
                 var drive = new DriveInfo(Path.GetPathRoot(_downloadsDir)!);
@@ -632,7 +632,7 @@ namespace LanTransfer.ViewModels
                 // Drive info unavailable — the transfer attempt itself will surface real I/O errors.
             }
 
-            string senderLabel = SanitizeDisplayName(request.SenderName, senderIp);
+            string senderLabel = TransferRules.SanitizeDisplayName(request.SenderName, senderIp);
             var cts = new CancellationTokenSource();
 
             string? partialPath = FileReceiver.GetPartialPath(destPath, safeName, request.FileId);
@@ -757,7 +757,7 @@ namespace LanTransfer.ViewModels
             }
             catch (OperationCanceledException)
             {
-                if (moved) TryDeleteFile(destPath);
+                if (moved) TransferRules.TryDeleteFile(destPath);
                 _awaitingReceiveAckFile = null;
                 Log($"Receive of \"{safeName}\" cancelled.");
                 await OnUiAsync(() =>
@@ -775,7 +775,7 @@ namespace LanTransfer.ViewModels
             }
             catch (Exception ex)
             {
-                if (moved) TryDeleteFile(destPath);
+                if (moved) TransferRules.TryDeleteFile(destPath);
                 _awaitingReceiveAckFile = null;
                 bool keptPartial = partialPath != null && File.Exists(partialPath);
                 Log($"[Error] Receiving \"{safeName}\" failed: {ex.Message}" +
@@ -813,92 +813,6 @@ namespace LanTransfer.ViewModels
             {
                 Log($"[Info] Could not notify the sender: {ex.Message}");
             }
-        }
-
-        // === Validation & file naming =========================================
-
-        private static string? ValidateIncomingRequest(FileRequestPayload request, out string safeName)
-        {
-            safeName = string.Empty;
-            if (request == null) return "Invalid request.";
-            if (request.ProtocolVersion < TransferProtocol.Version)
-                return "This device runs LAN Transfer Buddy 2.0 — update the sender to transfer to it.";
-            if (request.Size < 0 || request.Size > ProtocolLimits.MaxFileSizeBytes) return "Invalid file size.";
-            if (request.TransferPort <= 0 || request.TransferPort > 65535) return "Invalid transfer port.";
-            if (request.SenderPort < 0 || request.SenderPort > 65535) return "Invalid sender port.";
-            if (!string.IsNullOrEmpty(request.Checksum) && !ChecksumHelper.IsValidSha256(request.Checksum))
-                return "Invalid checksum.";
-
-            safeName = SanitizeFileName(request.Filename);
-            if (safeName.Length == 0) return "Invalid filename.";
-            return null;
-        }
-
-        /// <summary>Reduces an untrusted filename to a safe leaf name for the Downloads folder.</summary>
-        private static string SanitizeFileName(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-
-            // Drop any directory components (both separators, even on non-Windows path styles).
-            string name = raw.Replace('/', '\\');
-            int slash = name.LastIndexOf('\\');
-            if (slash >= 0) name = name.Substring(slash + 1);
-
-            name = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
-            foreach (char invalid in Path.GetInvalidFileNameChars())
-                name = name.Replace(invalid, '_');
-            name = name.TrimEnd('.', ' ');
-            if (name.Length == 0 || name == "." || name == "..") return string.Empty;
-
-            string ext = Path.GetExtension(name);
-            string stem = Path.GetFileNameWithoutExtension(name);
-            if (ext.Length > 24) ext = ext.Substring(0, 24);
-            if (stem.Length == 0) stem = "file";
-
-            if (IsReservedDeviceName(stem)) stem = "_" + stem;
-
-            // Keep well below MAX_PATH for the final destination.
-            int maxStem = Math.Max(1, 140 - ext.Length);
-            if (stem.Length > maxStem) stem = stem.Substring(0, maxStem);
-
-            return stem + ext;
-        }
-
-        private static bool IsReservedDeviceName(string stem)
-        {
-            string upper = stem.TrimEnd().ToUpperInvariant();
-            if (upper is "CON" or "PRN" or "AUX" or "NUL") return true;
-            if (upper.Length == 4 && (upper.StartsWith("COM") || upper.StartsWith("LPT")) && upper[3] >= '1' && upper[3] <= '9')
-                return true;
-            return false;
-        }
-
-        private static string SanitizeDisplayName(string? name, string fallbackIp)
-        {
-            string cleaned = new string((name ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
-            if (cleaned.Length == 0) cleaned = fallbackIp;
-            if (cleaned.Length > 48) cleaned = cleaned.Substring(0, 48) + "…";
-            return cleaned;
-        }
-
-        private static string GetUniqueDestinationPath(string directory, string fileName)
-        {
-            string candidate = Path.Combine(directory, fileName);
-            if (!File.Exists(candidate)) return candidate;
-
-            string stem = Path.GetFileNameWithoutExtension(fileName);
-            string ext = Path.GetExtension(fileName);
-            for (int i = 1; i < 100000; i++)
-            {
-                candidate = Path.Combine(directory, $"{stem} ({i}){ext}");
-                if (!File.Exists(candidate)) return candidate;
-            }
-            return Path.Combine(directory, $"{stem}_{Guid.NewGuid():N}{ext}");
-        }
-
-        private static void TryDeleteFile(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort */ }
         }
 
         // === Commands =========================================================

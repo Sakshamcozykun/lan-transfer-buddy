@@ -4,6 +4,8 @@ A polished peer-to-peer file transfer app for Windows 10/11. Devices on the same
 
 > Folder and namespace are still `LanTransfer` for compatibility; the product/UI name is **LAN Transfer Buddy**.
 
+Since 2.2 the transfer engine lives in the portable **`src/LanTransfer.Core`** library (`net8.0`), shared by this WPF app and **`src/LanTransfer.Cli`** — a cross-platform `ltb` command-line client published for Linux x64 in the same GitHub Release. The CLI covers the same functionality: discovery, send, accept/decline, resume, Merkle verification, Turbo mode, cancel, speed diagnostics and saved settings (`~/.config/LanTransferBuddy/settings.json` on Linux). Run `ltb --help` or see the [root README](../../README.md#download) for usage.
+
 ---
 
 ## Screenshots
@@ -87,7 +89,11 @@ dotnet build src/lan-transfer-source -c Release
 # output: release\publish\LanTransfer.exe (~69 MB)
 dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release\publish
 
-# One-shot build: tests + single-file exe + portable zip (+ installer if Inno Setup 6 is installed)
+# Linux CLI: cross-platform build and self-contained linux-x64 binary
+dotnet run --project src/LanTransfer.Cli -- --help
+dotnet publish src/LanTransfer.Cli -c Release -r linux-x64 -o release\linux
+
+# One-shot build: tests + single-file exe + portable zip + Linux CLI (+ installer if Inno Setup 6 is installed)
 .\build-release.ps1
 
 # Same, but fail if Inno Setup 6 (ISCC.exe) is missing so the installer is guaranteed
@@ -205,42 +211,46 @@ ControlService : listening ;  SendFileRequestAsync ──▶ ControlService : Ha
 ## Project Structure
 
 ```
-src/lan-transfer-source/
-├── LanTransfer.csproj                  App + single-file publish defaults
-├── Assets/app.ico                      App / installer icon
-├── App.xaml / App.xaml.cs              Shared XP styles, startup and name prompt
-├── Themes/
-│   ├── Light.xaml                      XP Luna light palette, button gradients, progress blocks
-│   └── Dark.xaml                       Minimal dark counterpart (same resource keys)
-├── Models/
-│   └── User.cs                         Peer model with avatar initials
-├── Protocol/
-│   └── MessageModels.cs                Wire messages, JSON options, limits
+src/LanTransfer.Core/                   Portable net8.0 transfer engine (shared by app, CLI, tests, bench)
+├── LanTransfer.Core.csproj
+├── Models/User.cs                      Peer model with avatar initials
+├── Protocol/MessageModels.cs           Wire messages, JSON options, limits
 ├── Utils/
 │   ├── ChecksumHelper.cs               Streaming SHA-256 + size formatting
 │   ├── SpeedDiagnostics.cs             Post-transfer link/speed hints
-│   ├── AppSettings.cs                  Remember display name, theme and Turbo mode in %APPDATA%
-│   └── ThemeManager.cs                 Runtime swap between Light.xaml and Dark.xaml
-├── Networking/
-│   ├── NetworkHelper.cs                Local IP choice + broadcast targets
-│   ├── DiscoveryService.cs             UDP heartbeat send/receive, expiry, rename
-│   ├── ControlService.cs               TCP control listener/client, framing
-│   ├── TransferProtocol.cs             LTB2 constants, block math, Merkle root, FileId, buffer pool
-│   ├── FileSender.cs                   Pull-based v2 sender: manifest validation, pipelined reads
-│   └── FileReceiver.cs                 Pull scheduler, adaptive streams, resume, Merkle root
-├── ViewModels/
-│   └── MainViewModel.cs                MVVM orchestration, progress, validation
+│   ├── AppSettings.cs                  Display name, theme, Turbo flag in settings.json
+│   └── TransferRules.cs                Shared filename sanitising, validation, unique names
+└── Networking/
+    ├── NetworkHelper.cs                Local IP choice + broadcast targets
+    ├── DiscoveryService.cs             UDP heartbeat send/receive, expiry, rename
+    ├── ControlService.cs               TCP control listener/client, framing
+    ├── TransferProtocol.cs             LTB2 constants, block math, Merkle root, FileId, buffer pool
+    ├── FileSender.cs                   Pull-based v2 sender: manifest validation, pipelined reads
+    └── FileReceiver.cs                 Pull scheduler, adaptive streams, resume, Merkle root
+
+src/lan-transfer-source/                Windows WPF app (net8.0-windows), references Core
+├── LanTransfer.csproj                  WPF app + single-file publish defaults
+├── Assets/app.ico                      App / installer icon
+├── App.xaml / App.xaml.cs              Shared XP styles, startup and name prompt
+├── Themes/Light.xaml, Dark.xaml        XP Luna light palette and minimal dark counterpart
+├── Utils/ThemeManager.cs               Runtime swap between Light.xaml and Dark.xaml
+├── ViewModels/MainViewModel.cs         MVVM orchestration, progress, incoming dialogs
 └── Views/
     ├── MainWindow.xaml(.cs)            Main UI
     ├── NameDialog.xaml(.cs)            Startup / rename display-name dialog
     ├── SettingsDialog.xaml(.cs)        Display name, light/dark preview, Turbo mode, storage paths
     └── IncomingTransferDialog.xaml(.cs) Accept / decline incoming file
 
-tests/LanTransfer.Tests/                Console test harness (no external packages)
+src/LanTransfer.Cli/                    Cross-platform CLI (net8.0), published as ltb
+├── Program.cs                          Arg parsing, send/receive/peers/settings modes, interactive shell
+├── CliSession.cs                       Transfers, offers, resume, Turbo, Merkle verdict handshake
+└── ConsoleUi.cs                        Log output, progress line, prompts, optional ANSI color
+
+tests/LanTransfer.Tests/                Console test harness, net8.0, no external packages
 tools/LanTransfer.Bench/                Loopback throughput benchmark
 installer/LanTransferBuddy.iss          Inno Setup installer script (shortcuts, firewall rule, uninstaller)
-build-release.ps1                       Local release build: tests, single-file exe, zip, installer
-.github/workflows/release.yml           CI that tests, builds and publishes the GitHub Release
+build-release.ps1                       Local release build: tests, exe, zip, Linux CLI, installer
+.github/workflows/release.yml           CI: core tests on Windows + Ubuntu, exe + installer + Linux CLI, release
 ```
 
 ---
@@ -248,7 +258,7 @@ build-release.ps1                       Local release build: tests, single-file 
 ## Known Limitations
 
 - One transfer at a time (incoming requests while busy are declined with a reason).
-- **2.0 or newer on both ends** — protocol `LTB2` is not backward compatible with 1.x; mixed-version transfers are refused with a clear message. 2.0 and 2.1 interoperate.
+- **2.0 or newer on both ends** — protocol `LTB2` is not backward compatible with 1.x; mixed-version transfers are refused with a clear message. 2.0, 2.1 and 2.2 (including the Linux CLI) interoperate.
 - No pause/resume buttons: resume happens when a failed/interrupted transfer is offered again. **Cancel** deletes the partial file.
 - No transfer queue, multiple simultaneous transfers, folder drag-drop packing or live speed graph yet.
 - **Turbo mode is opt-in and unverified on real hardware** — loopback benchmarks favored Standard, and explicit socket buffers were dropped; test Turbo on your own Wi-Fi/Ethernet link before relying on it.
@@ -256,7 +266,7 @@ build-release.ps1                       Local release build: tests, single-file 
 - Multipath local-address binding is present but only does anything on a receiver with multiple IPv4 addresses on the sender's subnet; it is untested on real dual-NIC hardware.
 - Real Wi-Fi/LAN link-speed targets have not been benchmarked here — only loopback numbers are recorded in [`docs/SPEED-v2.md`](../../docs/SPEED-v2.md).
 - Discovery works on a single broadcast domain (flat LAN / hotspot); there is no NAT traversal or cross-subnet routing.
-- Windows only (WPF) as written; the networking layer itself is portable .NET 8.
+- The WPF interface is Windows-only. The transfer engine is portable .NET 8 and ships as a Linux CLI (`ltb-linux-x64`, x64); macOS is not officially built or tested.
 
 ### Possible next steps
 

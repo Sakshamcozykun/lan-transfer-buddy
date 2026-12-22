@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Portable transfer engine shared by the Windows WPF app, the Linux/CLI app,
+    the loopback tests and the benchmark. Targets plain net8.0 (no Windows
+    desktop dependencies) so it builds and runs on Linux, macOS and Windows.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>LanTransfer</RootNamespace>
+    <AssemblyName>LanTransfer.Core</AssemblyName>
+    <Version>2.2.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+  </PropertyGroup>
+
+</Project>

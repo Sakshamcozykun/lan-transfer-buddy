@@ -14,7 +14,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Core tests on Linux (real loopback transfers)
+        run: dotnet run --project tests/LanTransfer.Tests -c Release
+
+      - name: Publish Linux CLI (self-contained single file)
+        run: dotnet publish src/LanTransfer.Cli/LanTransfer.Cli.csproj -c Release -r linux-x64 -o release/linux-x64
+
+      - name: Smoke test the published Linux binary (discovery-free loopback send/receive)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x release/linux-x64/ltb
+          ./release/linux-x64/ltb --version
+          ./release/linux-x64/ltb --help > /dev/null
+          mkdir -p release/linux-out
+          head -c 6291456 /dev/urandom > release/linux-test.bin
+          ./release/linux-x64/ltb receive --yes --turbo --name CiBob --out "$PWD/release/linux-out" --port 41011 --no-color > release/linux-bob.log 2>&1 &
+          BOB_PID=$!
+          trap 'kill $BOB_PID 2>/dev/null || true' EXIT
+          sleep 2
+          ./release/linux-x64/ltb send release/linux-test.bin --to 127.0.0.1:41011 --name CiAlice --no-color > release/linux-alice.log 2>&1
+          sleep 1
+          kill $BOB_PID 2>/dev/null || true
+          cat release/linux-alice.log
+          grep -q "verified on both ends" release/linux-alice.log
+          cmp release/linux-test.bin release/linux-out/linux-test.bin
+          printf 'status\nsettings\nquit\n' | ./release/linux-x64/ltb --name CiPipe --no-color > release/linux-shell.log 2>&1
+          grep -q "You          : CiPipe" release/linux-shell.log
+          echo "Linux CLI smoke test passed."
+
+      - name: Package Linux CLI downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp release/linux-x64/ltb release/ltb-linux-x64
+          chmod +x release/ltb-linux-x64
+          mkdir -p release/linux-cli-pkg
+          cp release/linux-x64/ltb release/linux-cli-pkg/ltb
+          tar -czf release/ltb-linux-x64.tar.gz -C release/linux-cli-pkg ltb
+          ls -lh release/ltb-linux-x64 release/ltb-linux-x64.tar.gz
+
+      - name: Upload Linux CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ltb-linux-cli
+          path: |
+            release/ltb-linux-x64
+            release/ltb-linux-x64.tar.gz
+          if-no-files-found: error
+
   windows-release:
+    needs: linux-cli
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -27,6 +88,12 @@ jobs:
 
       - name: Core tests (real loopback transfers)
         run: dotnet run --project tests/LanTransfer.Tests -c Release
+
+      - name: Download Linux CLI build
+        uses: actions/download-artifact@v4
+        with:
+          name: ltb-linux-cli
+          path: release
 
       - name: Publish self-contained single-file exe
         run: >
@@ -79,7 +146,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           $tag = $env:RELEASE_TAG
           $version = $env:APP_VERSION
-          $files = @('release/LanTransferBuddy-Setup.exe', 'release/LanTransfer.exe', 'release/LanTransferBuddy-portable-win-x64.zip')
+          $files = @('release/LanTransferBuddy-Setup.exe', 'release/LanTransfer.exe', 'release/LanTransferBuddy-portable-win-x64.zip', 'release/ltb-linux-x64', 'release/ltb-linux-x64.tar.gz')
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing release file: $f" } }
 
           $notes = @"
           ## LAN Transfer Buddy $version
@@ -90,19 +158,25 @@ jobs:
 
           | Download | What it is |
           |---|---|
-          | **LanTransferBuddy-Setup.exe** (recommended) | Installs the app for all users, adds Start Menu + Desktop shortcuts, adds the Windows Firewall rule for private networks and registers an uninstaller. |
-          | **LanTransfer.exe** | Portable single-file app (self-contained, 64-bit). Save it anywhere and double-click — nothing to install. |
-          | **LanTransferBuddy-portable-win-x64.zip** | The same portable exe, zipped. |
+          | **LanTransferBuddy-Setup.exe** (recommended, Windows) | Installs the app for all users, adds Start Menu + Desktop shortcuts, adds the Windows Firewall rule for private networks and registers an uninstaller. |
+          | **LanTransfer.exe** | Portable single-file Windows app (self-contained, 64-bit). Save it anywhere and double-click — nothing to install. |
+          | **LanTransferBuddy-portable-win-x64.zip** | The same portable Windows exe, zipped. |
+          | **ltb-linux-x64** | Linux CLI (self-contained single file, x64). Same engine and features as the Windows app: discovery, send, accept/decline, resume, Merkle verification, Turbo mode and saved settings. ``chmod +x ltb-linux-x64`` then ``./ltb-linux-x64 --help``. |
+          | **ltb-linux-x64.tar.gz** | The same Linux CLI binary in a tar.gz (``ltb``). |
 
-          **Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11. Both computers must be on the same Wi-Fi, hotspot or LAN subnet.
+          **Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11, or 64-bit Linux for the CLI. Both computers must be on the same Wi-Fi, hotspot or LAN subnet. The Windows app and Linux CLI talk to each other (same LTB2 protocol, 2.0+).
 
-          **First run:** pick a display name, and if Windows Firewall asks, allow the app on **Private networks**. The other computer appears under *Nearby devices* within a few seconds; select it, click *Select file & send...*, and accept on the other side. Files are saved to **Downloads**.
+          **First run (Windows):** pick a display name, and if Windows Firewall asks, allow the app on **Private networks**. The other computer appears under *Nearby devices* within a few seconds; select it, click *Select file & send...*, and accept on the other side. Files are saved to **Downloads**.
 
-          **New in 2.1:** **Settings → Turbo mode** (off by default) widens incoming transfers to 8→16 persistent TCP connections with four requests in flight per connection. It is receiver-side only and works against any 2.0+ sender; on loopback Standard was faster, so try Turbo on your own high-latency or lossy Wi-Fi/Ethernet link. The sender also gained double-buffered read-ahead in both modes. Protocol, resume and Merkle verification are unchanged.
+          **Linux CLI:** run ``./ltb --help`` for flags, or start the interactive shell with ``./ltb``: ``list`` shows nearby devices, ``send <file>`` offers a file, incoming offers ask ``Accept? [y/N]``, and ``turbo on|off`` / ``name`` / ``settings`` manage preferences. Scriptable modes: ``ltb send <file> --to <peer>``, ``ltb receive [--yes]``, ``ltb peers`` and ``ltb settings --turbo on``. Incoming files go to ``~/Downloads`` unless ``--out <dir>`` is passed; settings live in ``~/.config/LanTransferBuddy/settings.json``. Allow UDP 45678 and TCP 40000-49999 through your firewall.
 
-          > Builds are unsigned, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+          **New in 2.2:** Linux CLI with the complete feature set (interactive shell + scriptable ``send`` / ``receive`` / ``peers`` / ``settings`` modes), and the transfer engine extracted into a portable ``LanTransfer.Core`` library shared by the Windows app and the CLI. Protocol, resume, Merkle verification and Turbo mode are unchanged; the Linux binary is built and loopback-tested on Linux in CI.
 
-          **Uninstall:** Settings > Apps > Installed apps > LAN Transfer Buddy > Uninstall (or the Start Menu shortcut).
+          **Also in 2.1:** **Settings → Turbo mode** (off by default) widens incoming transfers to 8→16 persistent TCP connections with four requests in flight per connection. It is receiver-side only and works against any 2.0+ sender; on loopback Standard was faster, so try Turbo on your own high-latency or lossy Wi-Fi/Ethernet link.
+
+          > Windows builds are unsigned, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+
+          **Uninstall (Windows):** Settings > Apps > Installed apps > LAN Transfer Buddy > Uninstall (or the Start Menu shortcut).
           "@
           Set-Content -Path release-notes.md -Value $notes -Encoding UTF8
 
@@ -125,5 +199,6 @@ jobs:
           ### LAN Transfer Buddy $version downloads
           - Installer: https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/LanTransferBuddy-Setup.exe
           - Portable: https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/LanTransfer.exe
+          - Linux CLI: https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tag/ltb-linux-x64
           - Release page: https://github.com/$($env:GITHUB_REPOSITORY)/releases/tag/$tag
           "@

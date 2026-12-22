@@ -7,7 +7,9 @@
     2. Publishes a self-contained single-file LanTransfer.exe (no .NET needed on
        the target PC) and copies it to .\release\LanTransfer.exe.
     3. Zips the portable exe.
-    4. If Inno Setup 6 (ISCC.exe) is installed, also compiles
+    4. Publishes the self-contained Linux CLI to .\release\ltb-linux-x64 and
+       .\release\ltb-linux-x64.tar.gz (cross-published from Windows).
+    5. If Inno Setup 6 (ISCC.exe) is installed, also compiles
        .\release\LanTransferBuddy-Setup.exe. Pass -Installer to make a missing
        Inno Setup installation an error instead of a skipped step.
 
@@ -56,6 +58,26 @@ try {
     $zipPath = Join-Path $releaseDir 'LanTransferBuddy-portable-win-x64.zip'
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Compress-Archive -Path $portableExe -DestinationPath $zipPath -CompressionLevel Optimal
+
+    Write-Host "==> Publishing self-contained single-file Linux CLI (linux-x64, v$version)" -ForegroundColor Cyan
+    $linuxPublishDir = Join-Path $releaseDir 'publish-linux'
+    if (Test-Path $linuxPublishDir) { Remove-Item $linuxPublishDir -Recurse -Force }
+    & dotnet publish (Join-Path $root 'src\LanTransfer.Cli\LanTransfer.Cli.csproj') -c Release -r linux-x64 -o $linuxPublishDir
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish (Linux CLI) failed.' }
+    $builtLtb = Join-Path $linuxPublishDir 'ltb'
+    if (-not (Test-Path $builtLtb)) { throw 'dotnet publish did not produce the Linux ltb binary.' }
+    $linuxBinary = Join-Path $releaseDir 'ltb-linux-x64'
+    Copy-Item $builtLtb $linuxBinary -Force
+
+    $linuxTar = Join-Path $releaseDir 'ltb-linux-x64.tar.gz'
+    if (Test-Path $linuxTar) { Remove-Item $linuxTar -Force }
+    $linuxPkgDir = Join-Path $releaseDir 'linux-cli-pkg'
+    if (Test-Path $linuxPkgDir) { Remove-Item $linuxPkgDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $linuxPkgDir | Out-Null
+    Copy-Item $builtLtb (Join-Path $linuxPkgDir 'ltb') -Force
+    & tar -czf $linuxTar -C $linuxPkgDir ltb
+    if ($LASTEXITCODE -ne 0) { throw 'Creating ltb-linux-x64.tar.gz failed.' }
+    Remove-Item $linuxPkgDir -Recurse -Force
 
     $setupPath = Join-Path $releaseDir 'LanTransferBuddy-Setup.exe'
     if (Test-Path $setupPath) { Remove-Item $setupPath -Force }

@@ -65,6 +65,9 @@ namespace LanTransfer.Networking
                             desc.Contains("vmware") || desc.Contains("virtualbox") ||
                             desc.Contains("hyper-v") || desc.Contains("wsl") ||
                             desc.Contains("tailscale") || desc.Contains("zerotier") ||
+                            desc.Contains("docker") || desc.Contains("veth") ||
+                            desc.Contains("virbr") || desc.Contains("podman") ||
+                            desc.Contains("bridge") || desc.Contains("wireguard") ||
                             desc.Contains("loopback") || desc.Contains("bluetooth"))
                         {
                             score -= 60;

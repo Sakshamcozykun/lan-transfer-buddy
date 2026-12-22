@@ -45,6 +45,15 @@ describe("LAN Transfer Buddy landing page", () => {
       "href",
       "https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransfer.exe",
     );
+
+    const linuxLinks = screen.getAllByRole("link", { name: /linux cli/i });
+    expect(linuxLinks.length).toBeGreaterThan(0);
+    linuxLinks.forEach((link) => {
+      expect(link).toHaveAttribute(
+        "href",
+        "https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/ltb-linux-x64",
+      );
+    });
   });
 
   it("toggles between light and dark mode from the taskbar tray", () => {

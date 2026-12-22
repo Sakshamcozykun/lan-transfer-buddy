@@ -53,12 +53,33 @@ namespace LanTransfer.Networking
 
         // === Public API =======================================================
 
-        /// <summary>Starts listening on a free port in the range 40000-49999 (or an ephemeral port as fallback).</summary>
-        public void Start()
+        /// <summary>
+        /// Starts listening on a free port in the range 40000-49999 (or an ephemeral port as
+        /// fallback). Pass <paramref name="preferredPort"/> (1-65535) to bind an exact port,
+        /// which the CLI uses for scripted/direct connections; throws when it is taken.
+        /// </summary>
+        public void Start(int preferredPort = 0)
         {
             if (_cts != null) throw new InvalidOperationException("Control service is already running.");
+            if (preferredPort < 0 || preferredPort > 65535)
+                throw new ArgumentOutOfRangeException(nameof(preferredPort));
 
             TcpListener? listener = null;
+            if (preferredPort > 0)
+            {
+                var exact = new TcpListener(IPAddress.Any, preferredPort);
+                try
+                {
+                    exact.Start(32);
+                    listener = exact;
+                }
+                catch (SocketException ex)
+                {
+                    exact.Stop();
+                    throw new InvalidOperationException($"Could not listen on control port {preferredPort}: {ex.Message}", ex);
+                }
+            }
+
             for (int attempt = 0; attempt < 60 && listener == null; attempt++)
             {
                 int port = Random.Shared.Next(MinPort, MaxPort + 1);

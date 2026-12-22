@@ -40,6 +40,8 @@ const DOWNLOAD_BASE = `${REPO_URL}/releases/latest/download`;
 const INSTALLER_URL = `${DOWNLOAD_BASE}/LanTransferBuddy-Setup.exe`;
 const PORTABLE_URL = `${DOWNLOAD_BASE}/LanTransfer.exe`;
 const PORTABLE_ZIP_URL = `${DOWNLOAD_BASE}/LanTransferBuddy-portable-win-x64.zip`;
+const LINUX_CLI_URL = `${DOWNLOAD_BASE}/ltb-linux-x64`;
+const LINUX_CLI_TAR_URL = `${DOWNLOAD_BASE}/ltb-linux-x64.tar.gz`;
 
 const STATS = [
   { value: "4→16", label: "adaptive TCP streams" },
@@ -77,7 +79,7 @@ const FEATURES = [
   {
     icon: MonitorSmartphone,
     title: "Clean WPF interface",
-    body: "A minimal themed window with an initials avatar list, live speed and ETA, post-transfer speed diagnostics, an accept/decline dialog, one-click Downloads folder, auto-scrolling activity log, and a Settings switch for Turbo mode.",
+    body: "A minimal themed window with an initials avatar list, live speed and ETA, post-transfer speed diagnostics, an accept/decline dialog, one-click Downloads folder, auto-scrolling activity log, and a Settings switch for Turbo mode. The Linux CLI puts the same options on a terminal prompt.",
   },
 ];
 
@@ -110,10 +112,8 @@ const STEPS = [
 ];
 
 const TREE = [
-  { name: "src/lan-transfer-source/", depth: 0, kind: "folder" as const },
-  { name: "LanTransfer.csproj", note: "net8.0-windows · WPF", depth: 1, kind: "file" as const },
-  { name: "App.xaml", note: "theme resources & styles", depth: 1, kind: "file" as const },
-  { name: "App.xaml.cs", note: "startup, --name parsing", depth: 1, kind: "file" as const },
+  { name: "src/LanTransfer.Core/", depth: 0, kind: "folder" as const },
+  { name: "LanTransfer.Core.csproj", note: "net8.0 · portable engine", depth: 1, kind: "file" as const },
   { name: "Models/", depth: 1, kind: "folder" as const },
   { name: "User.cs", note: "peer model, avatar initials", depth: 2, kind: "file" as const },
   { name: "Protocol/", depth: 1, kind: "folder" as const },
@@ -122,6 +122,7 @@ const TREE = [
   { name: "ChecksumHelper.cs", note: "streaming SHA-256", depth: 2, kind: "file" as const },
   { name: "SpeedDiagnostics.cs", note: "post-transfer link hints", depth: 2, kind: "file" as const },
   { name: "AppSettings.cs", note: "name, theme, Turbo flag", depth: 2, kind: "file" as const },
+  { name: "TransferRules.cs", note: "shared naming & validation", depth: 2, kind: "file" as const },
   { name: "Networking/", depth: 1, kind: "folder" as const },
   { name: "NetworkHelper.cs", note: "local IP + broadcast targets", depth: 2, kind: "file" as const },
   { name: "DiscoveryService.cs", note: "UDP heartbeat, expiry, rename", depth: 2, kind: "file" as const },
@@ -129,13 +130,15 @@ const TREE = [
   { name: "TransferProtocol.cs", note: "LTB2 blocks + Merkle math", depth: 2, kind: "file" as const },
   { name: "FileSender.cs", note: "pull-based sender", depth: 2, kind: "file" as const },
   { name: "FileReceiver.cs", note: "scheduler, resume, Merkle root", depth: 2, kind: "file" as const },
-  { name: "ViewModels/", depth: 1, kind: "folder" as const },
-  { name: "MainViewModel.cs", note: "orchestration & validation", depth: 2, kind: "file" as const },
-  { name: "Views/", depth: 1, kind: "folder" as const },
-  { name: "MainWindow.xaml(.cs)", note: "devices, progress, log", depth: 2, kind: "file" as const },
-  { name: "NameDialog.xaml(.cs)", note: "startup / rename prompt", depth: 2, kind: "file" as const },
-  { name: "SettingsDialog.xaml(.cs)", note: "name, theme, Turbo mode", depth: 2, kind: "file" as const },
-  { name: "IncomingTransferDialog.xaml(.cs)", note: "accept or decline", depth: 2, kind: "file" as const },
+  { name: "src/lan-transfer-source/", depth: 0, kind: "folder" as const },
+  { name: "LanTransfer.csproj", note: "net8.0-windows · WPF", depth: 1, kind: "file" as const },
+  { name: "App.xaml(.cs)", note: "theme resources, --name parsing", depth: 1, kind: "file" as const },
+  { name: "ViewModels/MainViewModel.cs", note: "Windows orchestration", depth: 1, kind: "file" as const },
+  { name: "Views/", note: "main window, name / settings / incoming dialogs", depth: 1, kind: "file" as const },
+  { name: "src/LanTransfer.Cli/", depth: 0, kind: "folder" as const },
+  { name: "LanTransfer.Cli.csproj", note: "net8.0 · published as ltb", depth: 1, kind: "file" as const },
+  { name: "Program.cs", note: "shell + send / receive / peers / settings", depth: 1, kind: "file" as const },
+  { name: "CliSession.cs", note: "transfers, offers, Turbo, resume", depth: 1, kind: "file" as const },
   { name: "tests/LanTransfer.Tests/", depth: 0, kind: "folder" as const },
   { name: "Program.cs", note: "13 loopback test groups", depth: 1, kind: "file" as const },
   { name: "tools/LanTransfer.Bench/", depth: 0, kind: "folder" as const },
@@ -149,6 +152,11 @@ const COMMANDS = [
     label: "Single-file publish",
     command: "dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release/publish",
   },
+  {
+    label: "Linux CLI publish",
+    command: "dotnet publish src/LanTransfer.Cli -c Release -r linux-x64 -o release/linux",
+  },
+  { label: "Send from the Linux CLI", command: "./ltb send movie.mkv --to Bob" },
   { label: "One-shot release build", command: ".\\build-release.ps1" },
   { label: "Run the test suite", command: "dotnet run --project tests/LanTransfer.Tests -c Release" },
   {
@@ -176,6 +184,7 @@ const CHECKS = [
   "Resume: partial kept, blocks validated, tampered and changed sources re-fetched",
   "Two local discovery instances find each other and drop after expiry",
   "Full offer → accept → transfer → Merkle root → verdict flow",
+  "Linux CLI: core suite runs on Ubuntu, then the published binary sends and verifies a file over loopback in CI",
 ];
 
 const ENGINEERING_NOTES = [
@@ -197,11 +206,11 @@ const LIMITS = [
   "One transfer at a time; busy peers decline with a reason.",
   "Both devices need 2.0 or newer (protocol LTB2); older versions are refused with a clear message.",
   "No pause/resume buttons yet — re-offer a failed file to resume; Cancel discards the partial.",
-  "No transfer queue, folder packing or live speed graph in 2.1.",
+  "No transfer queue, folder packing or live speed graph in 2.2.",
   "Turbo mode is opt-in in Settings. On loopback, Standard beat Turbo (4→8 streams, pipeline 2); Turbo targets high-latency or lossy links and still needs real Wi-Fi/Ethernet validation.",
   "Single broadcast domain; no NAT traversal or cross-subnet routing.",
   "*1366 MiB/s is the best of 5 loopback runs on the development laptop in Standard mode (tools/LanTransfer.Bench; Turbo measured 1089 MiB/s best in the same session). Real Wi-Fi/LAN numbers depend on the link and are not tested in CI.",
-  "WPF UI is Windows-only; the networking layer is portable .NET 8.",
+  "The WPF UI is Windows-only; the transfer engine is portable .NET 8 and also ships as a Linux CLI (ltb-linux-x64, x64).",
 ];
 
 /* ------------------------------------------------------------------ */
@@ -506,7 +515,7 @@ const Index = () => {
             <div>
               <span className="inline-flex items-center gap-2 rounded-[2px] border border-[color:var(--xp-border)] bg-[color:var(--xp-face-2)] px-2 py-1 text-[11px] font-bold text-[color:var(--xp-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--xp-green-bright)]" />
-                Windows 10/11 · 64-bit · no .NET required
+                Windows 10/11 · Linux CLI · no .NET required
               </span>
 
               <h1 className="mt-4 text-[30px] font-bold leading-[1.12] tracking-tight sm:text-[38px]">
@@ -515,11 +524,11 @@ const Index = () => {
               </h1>
 
               <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-[color:var(--xp-muted)]">
-                LAN Transfer Buddy is a small Windows app that moves files between computers on the same
-                Wi-Fi or LAN — no cloud, no accounts, no cables. Devices find each other automatically,
-                transfers run over a receiver-pulled block engine with adaptive streams (plus an opt-in Turbo
-                mode for high-latency links), both ends verify
-                the same Merkle root, and an interrupted transfer picks up where it stopped.
+                LAN Transfer Buddy is a small Windows app (plus a Linux CLI) that moves files between
+                computers on the same Wi-Fi or LAN — no cloud, no accounts, no cables. Devices find each other
+                automatically, transfers run over a receiver-pulled block engine with adaptive streams (plus an
+                opt-in Turbo mode for high-latency links), both ends verify the same Merkle root, and an
+                interrupted transfer picks up where it stopped.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -530,13 +539,17 @@ const Index = () => {
                 <a href={PORTABLE_URL} target="_blank" rel="noreferrer" className="xp-btn">
                   Portable .exe
                 </a>
+                <a href={LINUX_CLI_URL} target="_blank" rel="noreferrer" className="xp-btn">
+                  <Terminal className="h-3.5 w-3.5" />
+                  Linux CLI
+                </a>
                 <a href="#how-it-works" className="xp-btn">
                   How it works
                   <ChevronRight className="h-3.5 w-3.5" />
                 </a>
               </div>
               <p className="mt-2.5 text-[11px] text-[color:var(--xp-muted)]">
-                Free and open source · Windows 10 (1809+) or 11 · one ~67 MB download · nothing else to install
+                Free and open source · Windows 10 (1809+) or 11 · Linux CLI (x64) · nothing else to install
               </p>
 
               <dl className="mt-8 grid max-w-lg grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
@@ -684,7 +697,7 @@ const Index = () => {
               <span className="hidden text-[color:var(--xp-muted)] sm:inline">Address</span>
               <div className="xp-field flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 font-mono text-[11px]">
                 <Folder className="h-3.5 w-3.5 shrink-0 text-[color:var(--xp-accent)]" />
-                <span className="truncate">C:\\LanTransfer\\src\\lan-transfer-source</span>
+                <span className="truncate">{"C:\\LanTransfer\\src"}</span>
               </div>
             </div>
 
@@ -722,8 +735,9 @@ const Index = () => {
               <div className="p-4 sm:p-5">
                 <h2 className="text-[20px] font-bold tracking-tight">A small, readable codebase</h2>
                 <p className="mt-2 text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
-                  Networking, protocol and UI are separated cleanly: services own sockets and framing, the
-                  view model owns orchestration and validation, and the views stay declarative.
+                  Networking, protocol and UI are separated cleanly: <span className="font-mono">LanTransfer.Core</span>{" "}
+                  owns sockets, framing, validation and settings, while the Windows view model and the Linux CLI
+                  session only orchestrate it. The same engine therefore runs unchanged on both platforms.
                 </p>
 
                 <div className="mt-4 space-y-3">
@@ -755,14 +769,14 @@ const Index = () => {
                 <div>
                   <h2 className="text-[20px] font-bold tracking-tight">Download and run in under a minute</h2>
                   <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
-                    Grab a ready-made build from GitHub Releases. Both downloads are self-contained —
+                    Grab a ready-made build from GitHub Releases. All downloads are self-contained —
                     no .NET, no Visual Studio and no build tools. Install it on two computers connected
-                    to the same Wi-Fi, hotspot or LAN.
+                    to the same Wi-Fi, hotspot or LAN. The Windows app and Linux CLI talk to each other.
                   </p>
                 </div>
               </div>
 
-              <div className="mt-5 grid gap-3.5 md:grid-cols-2">
+              <div className="mt-5 grid gap-3.5 md:grid-cols-3">
                 <fieldset className="xp-group">
                   <legend>
                     <Download className="h-4 w-4 text-[color:var(--xp-accent)]" strokeWidth={2.4} />
@@ -815,6 +829,36 @@ const Index = () => {
                     </a>
                   </div>
                 </fieldset>
+
+                <fieldset className="xp-group">
+                  <legend>
+                    <Terminal className="h-4 w-4 text-[color:var(--xp-accent)]" strokeWidth={2.4} />
+                    Linux CLI (x64)
+                  </legend>
+                  <p className="text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                    The same engine and features in one self-contained binary: discovery, send, accept or
+                    decline, resume, Merkle verification, Turbo mode and saved settings. Run{" "}
+                    <code>./ltb</code> for the interactive shell, or script{" "}
+                    <code>ltb send / receive / peers / settings</code>.
+                  </p>
+                  <p className="mt-2 font-mono text-[11px] text-[color:var(--xp-muted)]">
+                    ltb-linux-x64 · ~35 MB · chmod +x first
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a
+                      href={LINUX_CLI_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="xp-btn xp-btn--primary"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download Linux CLI
+                    </a>
+                    <a href={LINUX_CLI_TAR_URL} target="_blank" rel="noreferrer" className="xp-btn">
+                      .tar.gz
+                    </a>
+                  </div>
+                </fieldset>
               </div>
 
               <ul className="mt-5 grid gap-1.5 text-[12px] sm:grid-cols-3">
@@ -833,6 +877,13 @@ const Index = () => {
                 click <span className="font-bold">More info → Run anyway</span>. Received files are saved
                 to Downloads and verified with a Merkle root on both ends. Name, theme and Turbo mode live under{" "}
                 <span className="font-bold">Settings</span> in the app header.
+                <span className="block mt-1.5">
+                  <span className="font-bold text-[color:var(--xp-text)]">Linux CLI:</span>{" "}
+                  <code>chmod +x ltb-linux-x64 &amp;&amp; ./ltb-linux-x64 --help</code>. Incoming files go to{" "}
+                  <code>~/Downloads</code> (override with <code>--out</code>); settings are saved in{" "}
+                  <code>~/.config/LanTransferBuddy/settings.json</code>. Allow UDP 45678 and TCP 40000–49999 in
+                  your firewall.
+                </span>
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
