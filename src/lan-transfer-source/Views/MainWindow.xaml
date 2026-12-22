@@ -87,8 +87,8 @@
                                     <TextBlock VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}">
                                         <Run Text="You are "/><Run Text="{Binding DisplayName, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                     </TextBlock>
-                                    <Button Content="Change name" Style="{StaticResource LinkButton}" Command="{Binding ChangeNameCommand}" Margin="3,0,0,0"/>
-                                    <Button Content="{Binding ThemeActionText, Mode=OneWay}" Style="{StaticResource LinkButton}" Command="{Binding ToggleThemeCommand}" Margin="3,0,0,0"/>
+                                    <Button Content="{Binding ThemeActionText, Mode=OneWay}" Style="{StaticResource LinkButton}" Command="{Binding ToggleThemeCommand}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    <Button Content="Settings" Style="{StaticResource SecondaryButton}" Command="{Binding OpenSettingsCommand}" Margin="6,0,0,0" Padding="9,1" FontSize="11" MinHeight="0" VerticalAlignment="Center" ToolTip="Display name, theme and where files are saved"/>
                                 </StackPanel>
                                 <TextBlock HorizontalAlignment="Right" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0">
                                     <Run Text="{Binding LocalAddressText, Mode=OneWay}" FontFamily="Lucida Console, Consolas"/><Run Text="  &#x00B7;  visible to this network"/>

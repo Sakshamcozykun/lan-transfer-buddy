@@ -34,6 +34,13 @@ import {
 
 const MENU_ITEMS = ["File", "Edit", "View", "Transfers", "Help"];
 
+const REPO_URL = "https://github.com/Sakshamcozykun/lan-transfer-buddy";
+const RELEASES_URL = `${REPO_URL}/releases/latest`;
+const DOWNLOAD_BASE = `${REPO_URL}/releases/latest/download`;
+const INSTALLER_URL = `${DOWNLOAD_BASE}/LanTransferBuddy-Setup.exe`;
+const PORTABLE_URL = `${DOWNLOAD_BASE}/LanTransfer.exe`;
+const PORTABLE_ZIP_URL = `${DOWNLOAD_BASE}/LanTransferBuddy-portable-win-x64.zip`;
+
 const STATS = [
   { value: "4", label: "parallel TCP streams" },
   { value: "2 s", label: "discovery heartbeat" },
@@ -134,16 +141,16 @@ const COMMANDS = [
   { label: "Release build", command: "dotnet build src/lan-transfer-source -c Release" },
   {
     label: "Single-file publish",
-    command:
-      "dotnet publish src/lan-transfer-source -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o release",
+    command: "dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release/publish",
   },
+  { label: "One-shot release build", command: ".\\build-release.ps1" },
   { label: "Run the test suite", command: "dotnet run --project tests/LanTransfer.Tests -c Release" },
 ];
 
 const CHECKLIST = [
-  "Both devices on the same Wi-Fi, hotspot or LAN subnet",
-  "Allow the app on Private networks when Windows Firewall asks",
-  "Launch twice on one PC (--name Alice / --name Bob) to try it locally",
+  "Download the installer and double-click it (about 20 seconds)",
+  "Run the app on both computers on the same Wi-Fi, hotspot or LAN",
+  "Pick the other computer, send a file, and accept it on the other side",
 ];
 
 const CHECKS = [
@@ -481,7 +488,7 @@ const Index = () => {
             <div>
               <span className="inline-flex items-center gap-2 rounded-[2px] border border-[color:var(--xp-border)] bg-[color:var(--xp-face-2)] px-2 py-1 text-[11px] font-bold text-[color:var(--xp-muted)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--xp-green-bright)]" />
-                Windows 10/11 · .NET 8 · WPF
+                Windows 10/11 · 64-bit · no .NET required
               </span>
 
               <h1 className="mt-4 text-[30px] font-bold leading-[1.12] tracking-tight sm:text-[38px]">
@@ -496,15 +503,21 @@ const Index = () => {
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                <a href="#quick-start" className="xp-btn xp-btn--primary">
-                  <Terminal className="h-3.5 w-3.5" />
-                  Build &amp; run it
+                <a href={INSTALLER_URL} target="_blank" rel="noreferrer" className="xp-btn xp-btn--primary">
+                  <Download className="h-3.5 w-3.5" />
+                  Download installer
+                </a>
+                <a href={PORTABLE_URL} target="_blank" rel="noreferrer" className="xp-btn">
+                  Portable .exe
                 </a>
                 <a href="#how-it-works" className="xp-btn">
                   How it works
                   <ChevronRight className="h-3.5 w-3.5" />
                 </a>
               </div>
+              <p className="mt-2.5 text-[11px] text-[color:var(--xp-muted)]">
+                Free and open source · Windows 10 (1809+) or 11 · one ~67 MB download · nothing else to install
+              </p>
 
               <dl className="mt-8 grid max-w-lg grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-4">
                 {STATS.map((stat) => (
@@ -703,24 +716,80 @@ const Index = () => {
           </XPWindow>
         </section>
 
-        {/* ============================== QUICK START ============================== */}
-        <section id="quick-start" className="scroll-mt-6">
-          <XPWindow title="Run" icon={<Terminal className="h-4 w-4 shrink-0" strokeWidth={2.4} />}>
+        {/* ============================== DOWNLOAD ============================== */}
+        <section id="download" className="scroll-mt-6">
+          <XPWindow title="Download &amp; run" icon={<Download className="h-4 w-4 shrink-0" strokeWidth={2.4} />}>
             <div className="p-5 sm:p-6">
               <div className="flex items-start gap-3.5">
                 <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-[4px] border border-[color:var(--xp-border)] bg-[color:var(--xp-accent-soft)] text-[color:var(--xp-accent)] sm:inline-flex">
-                  <Terminal className="h-5 w-5" />
+                  <Download className="h-5 w-5" />
                 </span>
                 <div>
-                  <h2 className="text-[20px] font-bold tracking-tight">Running in under a minute</h2>
+                  <h2 className="text-[20px] font-bold tracking-tight">Download and run in under a minute</h2>
                   <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
-                    You only need the .NET 8 SDK (or the Desktop Runtime for a published build). Run the app
-                    on two machines, pick a display name, and allow it on private networks when asked.
+                    Grab a ready-made build from GitHub Releases. Both downloads are self-contained —
+                    no .NET, no Visual Studio and no build tools. Install it on two computers connected
+                    to the same Wi-Fi, hotspot or LAN.
                   </p>
                 </div>
               </div>
 
-              <ul className="mt-4 grid gap-1.5 text-[12px] sm:grid-cols-3">
+              <div className="mt-5 grid gap-3.5 md:grid-cols-2">
+                <fieldset className="xp-group">
+                  <legend>
+                    <Download className="h-4 w-4 text-[color:var(--xp-accent)]" strokeWidth={2.4} />
+                    Installer (recommended)
+                  </legend>
+                  <p className="text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                    Installs LAN Transfer Buddy for everyone on the PC, adds Start Menu and Desktop
+                    shortcuts, adds the firewall rule for private networks and registers an uninstaller.
+                  </p>
+                  <p className="mt-2 font-mono text-[11px] text-[color:var(--xp-muted)]">
+                    LanTransferBuddy-Setup.exe · ~67 MB
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a
+                      href={INSTALLER_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="xp-btn xp-btn--primary"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download installer
+                    </a>
+                  </div>
+                </fieldset>
+
+                <fieldset className="xp-group">
+                  <legend>
+                    <HardDrive className="h-4 w-4 text-[color:var(--xp-accent)]" strokeWidth={2.4} />
+                    Portable exe
+                  </legend>
+                  <p className="text-[12px] leading-relaxed text-[color:var(--xp-muted)]">
+                    One self-contained file. Save it anywhere — even a USB stick — and double-click it.
+                    Nothing to install; just delete the file to remove it.
+                  </p>
+                  <p className="mt-2 font-mono text-[11px] text-[color:var(--xp-muted)]">
+                    LanTransfer.exe · ~72 MB
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <a
+                      href={PORTABLE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="xp-btn xp-btn--primary"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download portable exe
+                    </a>
+                    <a href={PORTABLE_ZIP_URL} target="_blank" rel="noreferrer" className="xp-btn">
+                      .zip
+                    </a>
+                  </div>
+                </fieldset>
+              </div>
+
+              <ul className="mt-5 grid gap-1.5 text-[12px] sm:grid-cols-3">
                 {CHECKLIST.map((item) => (
                   <li key={item} className="flex items-start gap-2 text-[color:var(--xp-muted)]">
                     <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--xp-green)]" strokeWidth={2.8} />
@@ -728,6 +797,37 @@ const Index = () => {
                   </li>
                 ))}
               </ul>
+
+              <div className="xp-field mt-5 px-3 py-2.5 text-[11.5px] leading-relaxed text-[color:var(--xp-muted)]">
+                <span className="font-bold text-[color:var(--xp-text)]">First run:</span> pick a display
+                name, and allow the app on <span className="font-bold">Private networks</span> if Windows
+                Firewall asks. Builds are unsigned, so SmartScreen may say “Windows protected your PC” —
+                click <span className="font-bold">More info → Run anyway</span>. Received files are saved
+                to Downloads and verified with SHA-256 on both ends. Name and theme live under{" "}
+                <span className="font-bold">Settings</span> in the app header.
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="xp-btn xp-btn--sm">
+                  All releases
+                </a>
+                <a href={REPO_URL} target="_blank" rel="noreferrer" className="xp-btn xp-btn--sm">
+                  Source on GitHub
+                </a>
+              </div>
+            </div>
+          </XPWindow>
+        </section>
+
+        {/* ============================== BUILD FROM SOURCE ============================== */}
+        <section id="quick-start" className="scroll-mt-6">
+          <XPWindow title="Build from source" icon={<Terminal className="h-4 w-4 shrink-0" strokeWidth={2.4} />}>
+            <div className="p-5 sm:p-6">
+              <h2 className="text-[20px] font-bold tracking-tight">For developers</h2>
+              <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
+                You need the .NET 8 SDK. Every push to <code>main</code> runs the loopback tests and
+                publishes fresh downloads through GitHub Actions.
+              </p>
 
               <div className="mt-5 space-y-2.5">
                 {COMMANDS.map((item) => (
@@ -798,9 +898,18 @@ const Index = () => {
         </section>
 
         {/* small end note */}
-        <p className="px-2 text-center text-[11px] text-white/85 drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
-          LAN Transfer Buddy — peer-to-peer file transfer for Windows. UDP 45678 · TCP 40000–49999
-        </p>
+        <div className="space-y-1 px-2 text-center text-[11px] text-white/85 drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
+          <p>LAN Transfer Buddy — peer-to-peer file transfer for Windows. UDP 45678 · TCP 40000–49999</p>
+          <p>
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
+              Releases
+            </a>
+            {" · "}
+            <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline hover:text-white">
+              Source on GitHub
+            </a>
+          </p>
+        </div>
       </main>
 
       <Taskbar theme={theme} onToggleTheme={toggleTheme} />

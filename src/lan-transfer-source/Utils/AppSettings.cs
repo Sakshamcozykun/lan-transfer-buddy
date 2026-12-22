@@ -24,6 +24,9 @@ namespace LanTransfer.Utils
 
         private static string SettingsPath => Path.Combine(SettingsDir, "settings.json");
 
+        /// <summary>Full path of settings.json, shown in the Settings dialog.</summary>
+        public static string SettingsFilePath => SettingsPath;
+
         private static Data Current
         {
             get

@@ -16,6 +16,10 @@ A polished peer-to-peer file transfer app for Windows 10/11. Devices on the same
 |---|---|
 | <img src="../../docs/screenshots/app-incoming-dark.png" width="420" alt="Incoming file prompt in dark mode"/> | <img src="../../docs/screenshots/app-transfer-dark.png" width="420" alt="Transfer in progress in dark mode"/> |
 
+| Settings dialog — light | Settings dialog — dark |
+|---|---|
+| <img src="../../docs/screenshots/app-settings.png" width="420" alt="Settings dialog in light mode"/> | <img src="../../docs/screenshots/app-settings-dark.png" width="420" alt="Settings dialog in dark mode"/> |
+
 More (including the landing page) in the [root README](../../README.md#screenshots).
 
 ---
@@ -27,7 +31,7 @@ More (including the landing page) in the [root README](../../README.md#screensho
 - **Parallel chunk transfer** — up to 4 TCP streams, balanced 8 MB target chunks, 256 KB I/O buffers, streaming I/O with constant memory use.
 - **End-to-end integrity** — the sender hashes the file before offering it; the receiver hashes the saved file and reports the result back to the sender, so both sides show *checksum verified*.
 - **Safe by design** — every incoming request is validated; filenames are reduced to safe leaf names (no path traversal, no reserved device names, invalid characters replaced); existing files are never overwritten (auto-renamed `name (1).ext`); free disk space is checked before the prompt; downloads are written to a `.part` file and moved into place only after all bytes arrive; cancelled or failed transfers delete partial data; corrupt files are discarded.
-- **Windows XP minimal UI with light & dark mode** — custom XP "Luna" window frames and title bars, Tahoma typography, beveled buttons, classic segmented green progress bar, and a rounded group-box layout. Toggle themes from **Dark mode / Light mode** in the header; the choice is remembered, and dialogs update live. Includes a display-name dialog (remembered in `%APPDATA%\LanTransferBuddy\settings.json`), an accept/decline dialog with sender and destination details, progress bar with live speed, status states, one-click Downloads folder, auto-scrolling activity log, and a Cancel button.
+- **Windows XP minimal UI with light & dark mode** — custom XP "Luna" window frames and title bars, Tahoma typography, beveled buttons, classic segmented green progress bar, and a rounded group-box layout. Toggle themes from **Dark mode / Light mode** in the header, or open **Settings** to change your display name and theme (with live preview) and see where received files and preferences are stored. The choice is remembered in `%APPDATA%\LanTransferBuddy\settings.json`, and dialogs update live. Includes a display-name dialog, an accept/decline dialog with sender and destination details, progress bar with live speed, status states, one-click Downloads folder, auto-scrolling activity log, and a Cancel button.
 - **Easy to install** — one-click installer (shortcuts, firewall rule, uninstaller) or a single-file portable exe, both self-contained and published automatically to [GitHub Releases](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest). Custom app icon included.
 - **Predictable concurrency** — one transfer at a time; other incoming requests while busy are politely declined with a reason.
 - **Tested** — a dependency-free loopback test suite exercises discovery, the control protocol, transfers from 0 B to 33 MB, cancellation cleanup, garbage connections and a full end-to-end flow.
@@ -89,7 +93,7 @@ dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release\publish
 
 Publishing in Release with a runtime identifier (`-r win-x64`) automatically enables the single-file self-contained defaults in `LanTransfer.csproj` (compression, embedded native libraries, no loose files). The installer script is [`installer/LanTransferBuddy.iss`](../../installer/LanTransferBuddy.iss); it installs the self-contained exe, creates Start Menu/Desktop shortcuts, adds the Windows Firewall rule for private networks, and registers an uninstaller. GitHub Actions ([`.github/workflows/release.yml`](../../.github/workflows/release.yml)) runs the tests, builds the portable exe and installer on every push to `main`, and creates or updates the GitHub Release matching the `<Version>` in `LanTransfer.csproj` — bump that version to publish the next release.
 
-`--name "Alice"` skips the startup name prompt (also works with the portable exe); rename later from **Change name** in the header.
+`--name "Alice"` skips the startup name prompt (also works with the portable exe); change the display name or theme later from **Settings** in the header.
 
 ---
 
@@ -206,6 +210,7 @@ src/lan-transfer-source/
 └── Views/
     ├── MainWindow.xaml(.cs)            Main UI
     ├── NameDialog.xaml(.cs)            Startup / rename display-name dialog
+    ├── SettingsDialog.xaml(.cs)        Display name, light/dark preview, storage paths
     └── IncomingTransferDialog.xaml(.cs) Accept / decline incoming file
 
 tests/LanTransfer.Tests/                Console test harness (no external packages)

@@ -1,6 +1,6 @@
 # LAN Transfer Buddy
 
-A zero-config peer-to-peer file transfer app for Windows, plus this repository's project showcase / landing page.
+A zero-config peer-to-peer file transfer app for Windows, plus this repository's project showcase / landing page — live at **[sakshamcozykun.github.io/lan-transfer-buddy](https://sakshamcozykun.github.io/lan-transfer-buddy/)**.
 
 Devices on the same Wi-Fi, hotspot or LAN subnet find each other automatically over UDP, offer files over a small TCP control channel, stream the bytes over up to four parallel TCP connections, and verify the result with SHA-256 on both ends. No cloud, no accounts, no cables.
 
@@ -20,9 +20,13 @@ Both modes ship in the app; switch any time from **Dark mode / Light mode** in t
 |---|---|
 | <img src="docs/screenshots/app-incoming-dark.png" width="420" alt="Incoming file dialog in dark mode"/> | <img src="docs/screenshots/app-transfer-dark.png" width="420" alt="Transfer in progress in dark mode"/> |
 
+| Settings dialog — light | Settings dialog — dark |
+|---|---|
+| <img src="docs/screenshots/app-settings.png" width="420" alt="Settings dialog in light mode"/> | <img src="docs/screenshots/app-settings-dark.png" width="420" alt="Settings dialog in dark mode"/> |
+
 ### Landing page — XP desktop, light & dark
 
-The showcase page matches the app and has its own taskbar theme toggle.
+Live at **[https://sakshamcozykun.github.io/lan-transfer-buddy/](https://sakshamcozykun.github.io/lan-transfer-buddy/)**. The showcase page matches the app, has its own taskbar theme toggle, and links straight to the latest installer and portable exe.
 
 ![Landing page in light mode](docs/screenshots/landing-light.png)
 
@@ -44,7 +48,9 @@ LanTransfer/
 ├── installer/
 │   ├── LanTransferBuddy.iss      Inno Setup installer (shortcuts, firewall rule, uninstaller)
 │   └── installer-notes.txt       Plain-language notes shown during setup
-├── .github/workflows/release.yml CI: tests → single-file exe + installer → GitHub Release
+├── .github/workflows/
+│   ├── release.yml               CI: tests → single-file exe + installer → GitHub Release
+│   └── pages.yml                 CI: landing page tests → build → GitHub Pages
 ├── build-release.ps1             One-command local release build
 ├── docs/screenshots/             App + landing page captures (light & dark)
 ├── index.html · package.json     Landing page entry & scripts
@@ -64,7 +70,7 @@ LanTransfer/
 | **Data channel** | Ephemeral TCP bound before the offer is sent, up to 4 streams, 8 MB target chunks |
 | **Integrity** | Streaming SHA-256 on sender and receiver; corrupt downloads are discarded |
 | **File safety** | Sanitised leaf names, no overwrites (auto-rename), disk-space check, `.part` temp file moved into place only on completion |
-| **Look & feel** | Minimal Windows XP "Luna" UI, Tahoma, segmented green progress bar — light and dark mode (toggle in the header, remembered in `%APPDATA%\LanTransferBuddy\settings.json`) |
+| **Look & feel** | Minimal Windows XP "Luna" UI, Tahoma, segmented green progress bar — light and dark mode, plus a **Settings** dialog for display name, theme and storage paths (saved in `%APPDATA%\LanTransferBuddy\settings.json`) |
 | **Distribution** | One-click installer or single-file portable exe from [Releases](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest) — self-contained, nothing else to install |
 
 ### Install on any PC
@@ -86,7 +92,7 @@ Download **[LanTransfer.exe](https://github.com/Sakshamcozykun/lan-transfer-budd
 **Then, to send a file**
 
 1. Run LAN Transfer Buddy on **both** computers connected to the same Wi-Fi, hotspot or LAN subnet.
-2. On each computer, choose a display name when asked.
+2. On each computer, choose a display name when asked. Later, click **Settings** in the app header to change your display name, switch between **Light** and **Dark**, or see where received files and preferences are saved.
 3. On the sending computer, select the other computer under **Nearby devices**, click **Select file & send…** and pick a file.
 4. On the other computer, press **Accept** (or Enter) in the **Incoming file** dialog. The file is saved to **Downloads** and both sides verify the SHA-256 checksum.
 
@@ -96,6 +102,7 @@ Download **[LanTransfer.exe](https://github.com/Sakshamcozykun/lan-transfer-budd
 
 - Builds are not code-signed, so SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway**.
 - If Windows Firewall asks for permission (most likely with the portable exe), allow the app on **Private networks**.
+- **Settings:** click **Settings** in the top-right of the app window to edit your display name and appearance. The **Dark mode / Light mode** link next to it is a one-click quick toggle.
 - **Update:** run the newer installer (it upgrades in place) or replace the portable exe.
 - **Uninstall:** Settings → Apps → Installed apps → **LAN Transfer Buddy** → Uninstall (or the Start Menu shortcut).
 - **Try it on one PC:** launch it twice — the second instance with `LanTransfer.exe --name "Bob"` — and send a file to yourself.
@@ -147,7 +154,9 @@ Runs the real services over loopback — no mocks, no external packages:
 
 ## Landing page
 
-The showcase page lives in `src/pages/Index.tsx` (Vite + React + TypeScript + Tailwind). It wears the same **minimal Windows XP "Luna"** look as the app: XP window frames and title bars, a menu bar, classic beveled buttons, a segmented green progress bar, group boxes, an Explorer-style project tree, a Notepad-style protocol note, and a fixed XP taskbar with a live clock.
+The showcase page lives in `src/pages/Index.tsx` (Vite + React + TypeScript + Tailwind) and is published to GitHub Pages at **<https://sakshamcozykun.github.io/lan-transfer-buddy/>** by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every relevant push to `main`. Its **Download installer** / **Portable .exe** buttons point at the latest GitHub Release assets.
+
+It wears the same **minimal Windows XP "Luna"** look as the app: XP window frames and title bars, a menu bar, classic beveled buttons, a segmented green progress bar, group boxes, an Explorer-style project tree, a Notepad-style protocol note, and a fixed XP taskbar with a live clock.
 
 - **Light & dark mode** — toggle from the taskbar tray (**Dark** / **Light**); the choice is saved in `localStorage["lan-buddy-theme"]`, otherwise the page follows the OS `prefers-color-scheme`. Force a mode for screenshots or sharing with `?theme=light` or `?theme=dark`.
 - Theme tokens and all `xp-*` classes live in `src/index.css`.

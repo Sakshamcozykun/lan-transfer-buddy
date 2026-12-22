@@ -113,6 +113,7 @@ namespace LanTransfer.ViewModels
         public ICommand SendFileCommand { get; }
         public ICommand CancelTransferCommand { get; }
         public ICommand ChangeNameCommand { get; }
+        public ICommand OpenSettingsCommand { get; }
         public ICommand ToggleThemeCommand { get; }
         public ICommand OpenDownloadsCommand { get; }
         public ICommand ClearLogCommand { get; }
@@ -130,6 +131,7 @@ namespace LanTransfer.ViewModels
             SendFileCommand = new RelayCommand(_ => _ = SendFileAsync(), _ => CanSend);
             CancelTransferCommand = new RelayCommand(_ => CancelActiveTransfer(), _ => CanCancel);
             ChangeNameCommand = new RelayCommand(_ => ChangeDisplayName());
+            OpenSettingsCommand = new RelayCommand(_ => OpenSettings());
             ToggleThemeCommand = new RelayCommand(_ => ToggleTheme());
             OpenDownloadsCommand = new RelayCommand(_ => OpenDownloads());
             ClearLogCommand = new RelayCommand(_ => LogEntries.Clear());
@@ -802,6 +804,30 @@ namespace LanTransfer.ViewModels
             _discovery.UpdateDisplayName(newName);
             AppSettings.SaveDisplayName(newName);
             Log($"Display name changed to \"{newName}\".");
+        }
+
+        private void OpenSettings()
+        {
+            var owner = Application.Current?.MainWindow;
+            var dlg = new SettingsDialog(DisplayName, ThemeManager.IsDark) { Owner = owner };
+            if (dlg.ShowDialog() != true) return;
+
+            string newName = dlg.DisplayName;
+            if (!string.Equals(newName, DisplayName, StringComparison.Ordinal))
+            {
+                DisplayName = newName;
+                OnPropertyChanged(nameof(DisplayName));
+                _discovery.UpdateDisplayName(newName);
+                AppSettings.SaveDisplayName(newName);
+                Log($"Display name changed to \"{newName}\".");
+            }
+
+            bool dark = dlg.DarkTheme;
+            if (dark != ThemeManager.IsDark) ThemeManager.Apply(dark);
+            AppSettings.SaveDarkTheme(dark);
+            OnPropertyChanged(nameof(ThemeActionText));
+            if (dark != dlg.OriginalDarkTheme)
+                Log($"Switched to {(dark ? "dark" : "light")} theme.");
         }
 
         private void ToggleTheme()
