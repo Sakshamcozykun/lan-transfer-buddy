@@ -37,6 +37,7 @@ internal static class Program
             await Run("Control channel: accept / reject / protocol version", TestControlChannelAsync);
             await Run("Block transfers: 0 B to 33 MB, byte-exact, Merkle verified", TestTransfersAsync);
             await Run("Single-stream pipelined transfer", TestSingleStreamAsync);
+            await Run("Turbo preset: 16 streams, pipeline 4, setting persists", TestTurboAsync);
             await Run("Cancelled receive cleans up partial files", TestCancelledReceiveAsync);
             await Run("Garbage connections do not break a transfer", TestGarbageConnectionsAsync);
             await Run("Resume: keeps partial, verifies blocks, completes", TestResumeAsync);
@@ -293,6 +294,74 @@ internal static class Program
         Equal(MerkleOf(data), (await recvTask).RootHash, "single-stream Merkle root");
         Equal(Sha256Hex(data), Sha256File(dst), "single-stream bytes match");
         Equal(1, sender.StreamsUsed, "single-stream used one connection");
+    }
+
+    private static async Task TestTurboAsync()
+    {
+        var turbo = new ReceiveOptions().EnableTurbo();
+        Equal(TransferProtocol.TurboInitialStreams, turbo.InitialStreams, "turbo initial streams");
+        Equal(TransferProtocol.TurboMaxStreams, turbo.MaxStreams, "turbo max streams");
+        Equal(TransferProtocol.TurboPipelineDepth, turbo.PipelineDepth, "turbo pipeline depth");
+        Equal(0, turbo.SocketBufferBytes, "turbo leaves socket buffers to the OS");
+        Check(turbo.AdaptiveStreams, "turbo ramps adaptively");
+        Equal(TransferProtocol.TurboRampIntervalMs, turbo.RampIntervalMs, "turbo ramp interval");
+        Equal(TransferProtocol.TurboRampStepStreams, turbo.RampStepStreams, "turbo ramp step");
+
+        var standard = new ReceiveOptions();
+        Equal(TransferProtocol.DefaultInitialStreams, standard.InitialStreams, "standard initial streams");
+        Equal(TransferProtocol.DefaultMaxStreams, standard.MaxStreams, "standard max streams");
+        Equal(TransferProtocol.DefaultPipelineDepth, standard.PipelineDepth, "standard pipeline depth");
+        Equal(0, standard.SocketBufferBytes, "standard socket buffer default");
+
+        string srcDir = NewDir("turbo-src");
+        string outDir = NewDir("turbo-out");
+        int size = 40 * 1024 * 1024 + 123; // 41 blocks: enough for 16 workers
+        string src = Path.Combine(srcDir, "turbo.bin");
+        string dst = Path.Combine(outDir, "turbo.bin");
+        byte[] data = RandomBytes(size);
+        await File.WriteAllBytesAsync(src, data);
+
+        using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+        using (var sender = new FileSender(src))
+        {
+            var options = new ReceiveOptions().EnableTurbo();
+            options.InitialStreams = TransferProtocol.TurboMaxStreams; // exercise the full fan-out
+            options.AdaptiveStreams = false;
+            options.EnableMultipath = false;
+            var recvTask = FileReceiver.ReceiveAsync("127.0.0.1", sender.Port, dst, size, null, cts.Token, options);
+            var sendTask = sender.SendAsync(cts.Token);
+            await Task.WhenAll(sendTask, recvTask).WaitAsync(TimeSpan.FromSeconds(60));
+            var result = await recvTask;
+
+            Equal(MerkleOf(data), sender.RootHash, "turbo sender Merkle root");
+            Equal(MerkleOf(data), result.RootHash, "turbo receiver Merkle root");
+            Equal(Sha256Hex(data), Sha256File(dst), "turbo bytes match");
+            Check(sender.StreamsUsed >= 8 && sender.StreamsUsed <= TransferProtocol.TurboMaxStreams + 1,
+                $"turbo opened many streams ({sender.StreamsUsed}, including coordinator)");
+            Check(result.StreamsOpened >= 8 && result.StreamsOpened <= TransferProtocol.TurboMaxStreams + 1,
+                $"receiver counted streams ({result.StreamsOpened})");
+            Console.WriteLine($"        Turbo moved {ChecksumHelper.FormatFileSize(size)} over {sender.StreamsUsed} connection(s), pipeline {TransferProtocol.TurboPipelineDepth}.");
+        }
+
+        // Settings persistence round-trip, restoring whatever was there before.
+        bool original = AppSettings.LoadTurboMode();
+        string settingsPath = AppSettings.SettingsFilePath;
+        bool existed = File.Exists(settingsPath);
+        try
+        {
+            AppSettings.SaveTurboMode(!original);
+            Equal(!original, AppSettings.LoadTurboMode(), "turbo mode persisted");
+            AppSettings.SaveTurboMode(original);
+            Equal(original, AppSettings.LoadTurboMode(), "turbo mode restored");
+        }
+        finally
+        {
+            AppSettings.SaveTurboMode(original);
+            if (!existed)
+            {
+                try { File.Delete(settingsPath); } catch { /* best effort */ }
+            }
+        }
     }
 
     private static async Task TestCancelledReceiveAsync()

@@ -35,14 +35,44 @@ namespace LanTransfer.Networking
 
         public int MaxStreams { get; set; } = TransferProtocol.DefaultMaxStreams;
 
+        /// <summary>Block requests in flight per connection (more keeps sockets busy across stalls).</summary>
+        public int PipelineDepth { get; set; } = TransferProtocol.DefaultPipelineDepth;
+
+        /// <summary>Explicit TCP receive buffer size in bytes; 0 keeps the OS default/autotuning.</summary>
+        public int SocketBufferBytes { get; set; }
+
         /// <summary>Add streams while throughput keeps growing (up to <see cref="MaxStreams"/>).</summary>
         public bool AdaptiveStreams { get; set; } = true;
+
+        public int RampIntervalMs { get; set; } = TransferProtocol.RampIntervalMs;
+
+        public double RampGainThreshold { get; set; } = TransferProtocol.RampGainThreshold;
+
+        public int RampStepStreams { get; set; } = TransferProtocol.RampStepStreams;
 
         /// <summary>Spread connections across local interfaces on the sender's subnet when there is more than one.</summary>
         public bool EnableMultipath { get; set; } = true;
 
         /// <summary>How many consecutive connection failures a worker tolerates before giving up.</summary>
         public int MaxConnectionFailures { get; set; } = 6;
+
+        /// <summary>
+        /// Switches this instance to the Turbo preset: 8→16 persistent streams, 4 requests in
+        /// flight per stream and a faster ramp, with socket buffers left to the OS. Receiver-side
+        /// only, so it works against any 2.0+ sender. Resume, Merkle verification and the wire
+        /// protocol are unchanged.
+        /// </summary>
+        public ReceiveOptions EnableTurbo()
+        {
+            InitialStreams = TransferProtocol.TurboInitialStreams;
+            MaxStreams = TransferProtocol.TurboMaxStreams;
+            PipelineDepth = TransferProtocol.TurboPipelineDepth;
+            SocketBufferBytes = 0; // explicit buffers disabled autotuning in benchmarks
+            RampIntervalMs = TransferProtocol.TurboRampIntervalMs;
+            RampGainThreshold = TransferProtocol.TurboRampGainThreshold;
+            RampStepStreams = TransferProtocol.TurboRampStepStreams;
+            return this;
+        }
     }
 
     /// <summary>Outcome of a completed v2 receive.</summary>
@@ -130,6 +160,13 @@ namespace LanTransfer.Networking
         private readonly long _fileSize;
         private readonly int _blockCount;
         private readonly ReceiveOptions _options;
+        private readonly int _initialStreams;
+        private readonly int _maxStreams;
+        private readonly int _pipelineDepth;
+        private readonly int _socketBufferBytes;
+        private readonly int _rampIntervalMs;
+        private readonly double _rampGainThreshold;
+        private readonly int _rampStepStreams;
         private readonly Action<long, long>? _onProgress;
         private readonly CancellationToken _ct;
         private readonly CancellationTokenSource _transferCts;
@@ -172,6 +209,13 @@ namespace LanTransfer.Networking
             _fileSize = fileSize;
             _blockCount = TransferProtocol.BlockCount(fileSize);
             _options = options;
+            _initialStreams = Math.Clamp(options.InitialStreams, 1, TransferProtocol.MaxStreamsCap);
+            _maxStreams = Math.Clamp(options.MaxStreams, 1, TransferProtocol.MaxStreamsCap);
+            _pipelineDepth = Math.Clamp(options.PipelineDepth, 1, 16);
+            _socketBufferBytes = Math.Clamp(options.SocketBufferBytes, 0, 16 * 1024 * 1024);
+            _rampIntervalMs = Math.Clamp(options.RampIntervalMs, 20, 5000);
+            _rampGainThreshold = Math.Clamp(options.RampGainThreshold, 1.0, 10.0);
+            _rampStepStreams = Math.Clamp(options.RampStepStreams, 1, TransferProtocol.MaxStreamsCap);
             _onProgress = onProgress;
             _ct = ct;
             _transferCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -539,11 +583,19 @@ namespace LanTransfer.Networking
             return await ConnectDefaultAsync(ct).ConfigureAwait(false);
         }
 
+        private void ApplyReceiveBuffer(TcpClient client)
+        {
+            if (_socketBufferBytes <= 0) return;
+            try { client.ReceiveBufferSize = _socketBufferBytes; }
+            catch (SocketException) { /* keep the OS default if the size is refused */ }
+        }
+
         private async Task<TcpClient> ConnectWithLocalAsync(IPAddress local, CancellationToken ct)
         {
             var client = new TcpClient(AddressFamily.InterNetwork);
             try
             {
+                ApplyReceiveBuffer(client);
                 client.Client.Bind(new IPEndPoint(local, 0));
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(ConnectTimeoutMs);
@@ -567,6 +619,7 @@ namespace LanTransfer.Networking
             var client = new TcpClient();
             try
             {
+                ApplyReceiveBuffer(client);
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(ConnectTimeoutMs);
                 await client.ConnectAsync(_senderIp, _port, cts.Token).ConfigureAwait(false);
@@ -641,8 +694,8 @@ namespace LanTransfer.Networking
         private async Task RunTransferAsync(TcpClient coordinator)
         {
             int missing = _blockCount - _completedCount;
-            int maxUseful = Math.Min(Math.Max(1, _options.MaxStreams), Math.Max(1, missing));
-            int initial = Math.Clamp(_options.InitialStreams, 1, maxUseful);
+            int maxUseful = Math.Min(_maxStreams, Math.Max(1, missing));
+            int initial = Math.Clamp(_initialStreams, 1, maxUseful);
 
             StartWorker(coordinator);
             for (int i = 1; i < initial; i++) StartWorker(null);
@@ -702,9 +755,9 @@ namespace LanTransfer.Networking
         {
             try
             {
-                const double windowSeconds = TransferProtocol.RampIntervalMs / 1000.0;
+                double windowSeconds = _rampIntervalMs / 1000.0;
                 long prev = Interlocked.Read(ref _bytesDone);
-                await Task.Delay(TransferProtocol.RampIntervalMs, ct).ConfigureAwait(false);
+                await Task.Delay(_rampIntervalMs, ct).ConfigureAwait(false);
                 long now = Interlocked.Read(ref _bytesDone);
                 double baseline = (now - prev) / windowSeconds;
                 prev = now;
@@ -713,19 +766,19 @@ namespace LanTransfer.Networking
                 int spawned = initial;
                 while (spawned < maxUseful && !ct.IsCancellationRequested)
                 {
-                    int add = Math.Min(TransferProtocol.RampStepStreams, maxUseful - spawned);
+                    int add = Math.Min(_rampStepStreams, maxUseful - spawned);
                     for (int i = 0; i < add; i++)
                     {
                         StartWorker(null);
                         spawned++;
                     }
 
-                    await Task.Delay(TransferProtocol.RampIntervalMs, ct).ConfigureAwait(false);
+                    await Task.Delay(_rampIntervalMs, ct).ConfigureAwait(false);
                     now = Interlocked.Read(ref _bytesDone);
                     double rate = (now - prev) / windowSeconds;
                     prev = now;
 
-                    if (rate >= baseline * TransferProtocol.RampGainThreshold)
+                    if (rate >= baseline * _rampGainThreshold)
                         baseline = rate; // more streams are still buying throughput
                     else
                         break;
@@ -819,7 +872,7 @@ namespace LanTransfer.Networking
         }
 
         /// <summary>
-        /// Pulls blocks over one connection with up to <see cref="TransferProtocol.PipelineDepth"/>
+        /// Pulls blocks over one connection with up to <see cref="ReceiveOptions.PipelineDepth"/>
         /// requests in flight. The socket read of the next block overlaps the disk write + hash
         /// of the previous one. On a connection failure every requested-but-unread block is re-queued.
         /// </summary>
@@ -843,7 +896,7 @@ namespace LanTransfer.Networking
 
                     while (true)
                     {
-                        while (inflight.Count < TransferProtocol.PipelineDepth)
+                        while (inflight.Count < _pipelineDepth)
                         {
                             sendBlock = ClaimBlock();
                             if (sendBlock < 0) break;

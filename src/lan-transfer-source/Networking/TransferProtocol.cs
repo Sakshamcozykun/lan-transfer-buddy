@@ -52,8 +52,10 @@ namespace LanTransfer.Networking
     ///   receiver -> sender : int32 blockIndex
     ///   sender  -> receiver: the exact bytes of that block (BlockLength), no framing needed
     ///
-    /// The receiver pulls blocks in ascending order and pipelines up to <see cref="PipelineDepth"/>
-    /// requests per connection, so the sender always has the next request buffered.
+    /// The receiver pulls blocks in ascending order and pipelines several requests per
+    /// connection (see <see cref="ReceiveOptions.PipelineDepth"/>), so the sender always has
+    /// the next request buffered. Connection count, pipeline depth and socket buffers are
+    /// chosen by the receiver, so tuning them needs no protocol change.
     /// </summary>
     public static class TransferProtocol
     {
@@ -61,11 +63,26 @@ namespace LanTransfer.Networking
         public const int BlockSize = 1024 * 1024;              // 1 MiB blocks
         public const int DefaultInitialStreams = 4;
         public const int DefaultMaxStreams = 8;
-        public const int PipelineDepth = 2;                    // block requests in flight per connection
+        public const int DefaultPipelineDepth = 2;             // block requests in flight per connection
 
         public const int RampIntervalMs = 250;
         public const double RampGainThreshold = 1.05;          // add streams only while throughput grows >= 5%
         public const int RampStepStreams = 2;
+
+        // Turbo preset: receiver-side tuning only (the sender already serves any number of
+        // connections and requests). Kept as named constants so the benchmark and the
+        // settings dialog share one source of truth.
+        //
+        // Explicit SO_RCVBUF sizes were benchmarked and dropped: on Windows they can
+        // disable receive-window autotuning and did not beat the OS default on loopback,
+        // so Turbo keeps SocketBufferBytes at 0 (OS-managed).
+        public const int TurboInitialStreams = 8;
+        public const int TurboMaxStreams = 16;
+        public const int TurboPipelineDepth = 4;
+        public const int TurboRampIntervalMs = 150;
+        public const double TurboRampGainThreshold = 1.10;
+        public const int TurboRampStepStreams = 4;
+        public const int MaxStreamsCap = 64;                   // hard sanity cap for any preset
 
         public const byte RoleCoordinator = 0;
         public const byte RoleWorker = 1;
@@ -203,7 +220,7 @@ namespace LanTransfer.Networking
 
     internal static class TransferBuffers
     {
-        public const int MaxRetainedBlocks = 32; // at most 32 MiB held for reuse
+        public const int MaxRetainedBlocks = 64; // at most 64 MiB held for reuse (Turbo holds ~2 per stream)
         public static readonly BlockBufferPool Shared = new(MaxRetainedBlocks);
     }
 }

@@ -98,6 +98,8 @@ jobs:
 
           **First run:** pick a display name, and if Windows Firewall asks, allow the app on **Private networks**. The other computer appears under *Nearby devices* within a few seconds; select it, click *Select file & send...*, and accept on the other side. Files are saved to **Downloads**.
 
+          **New in 2.1:** **Settings → Turbo mode** (off by default) widens incoming transfers to 8→16 persistent TCP connections with four requests in flight per connection. It is receiver-side only and works against any 2.0+ sender; on loopback Standard was faster, so try Turbo on your own high-latency or lossy Wi-Fi/Ethernet link. The sender also gained double-buffered read-ahead in both modes. Protocol, resume and Merkle verification are unchanged.
+
           > Builds are unsigned, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
 
           **Uninstall:** Settings > Apps > Installed apps > LAN Transfer Buddy > Uninstall (or the Start Menu shortcut).

@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace LanTransfer.Utils
 {
     /// <summary>
-    /// Persists small user preferences (display name and theme) in
+    /// Persists small user preferences (display name, theme, Turbo mode) in
     /// %APPDATA%\LanTransferBuddy\settings.json. All failures are non-fatal.
     /// </summary>
     public static class AppSettings
@@ -14,6 +14,7 @@ namespace LanTransfer.Utils
         {
             public string DisplayName { get; set; } = string.Empty;
             public string Theme { get; set; } = "light";
+            public bool TurboMode { get; set; }
         }
 
         private static readonly object Sync = new();
@@ -92,6 +93,23 @@ namespace LanTransfer.Utils
             lock (Sync)
             {
                 Current.Theme = dark ? "dark" : "light";
+                Persist();
+            }
+        }
+
+        public static bool LoadTurboMode()
+        {
+            lock (Sync)
+            {
+                return Current.TurboMode;
+            }
+        }
+
+        public static void SaveTurboMode(bool enabled)
+        {
+            lock (Sync)
+            {
+                Current.TurboMode = enabled;
                 Persist();
             }
         }

@@ -42,8 +42,8 @@ const PORTABLE_URL = `${DOWNLOAD_BASE}/LanTransfer.exe`;
 const PORTABLE_ZIP_URL = `${DOWNLOAD_BASE}/LanTransferBuddy-portable-win-x64.zip`;
 
 const STATS = [
-  { value: "4→8", label: "adaptive TCP streams" },
-  { value: "881 MiB/s", label: "best loopback benchmark*" },
+  { value: "4→16", label: "adaptive TCP streams" },
+  { value: "1366 MiB/s", label: "best loopback benchmark*" },
   { value: "1 TiB", label: "max file size" },
   { value: "0", label: "servers or accounts" },
 ];
@@ -57,7 +57,7 @@ const FEATURES = [
   {
     icon: Zap,
     title: "Pull-scheduled block engine",
-    body: "The receiver pulls 1 MiB blocks over 4→8 TCP streams, two requests in flight per stream, ramping only while throughput still climbs. No pre-hash pass — bytes start moving immediately.",
+    body: "The receiver pulls 1 MiB blocks over 4→8 persistent TCP streams, two requests in flight per stream, ramping only while throughput still climbs. Optional Turbo mode widens that to 8→16 streams with four in flight. No pre-hash pass — bytes start moving immediately.",
   },
   {
     icon: ShieldCheck,
@@ -77,7 +77,7 @@ const FEATURES = [
   {
     icon: MonitorSmartphone,
     title: "Clean WPF interface",
-    body: "A minimal themed window with an initials avatar list, live speed and ETA, post-transfer speed diagnostics, accept/decline dialog, one-click Downloads folder and an auto-scrolling activity log.",
+    body: "A minimal themed window with an initials avatar list, live speed and ETA, post-transfer speed diagnostics, an accept/decline dialog, one-click Downloads folder, auto-scrolling activity log, and a Settings switch for Turbo mode.",
   },
 ];
 
@@ -99,7 +99,7 @@ const STEPS = [
   },
   {
     title: "Streams pull blocks",
-    body: "Over protocol LTB2 the receiver opens 4 streams (ramping to 8 while throughput climbs), sends its resume manifest, then asks for 1 MiB block indices with two requests in flight per connection. The sender answers with exact block bytes; both sides hash each block inline.",
+    body: "Over protocol LTB2 the receiver opens 4 streams (ramping to 8 while throughput climbs; Turbo: 8→16 with four requests in flight), sends its resume manifest, then asks for 1 MiB block indices. The sender answers with exact block bytes, hashing each block while it is on the wire; both sides hash inline.",
     tag: "LTB2 · ephemeral TCP",
   },
   {
@@ -121,7 +121,7 @@ const TREE = [
   { name: "Utils/", depth: 1, kind: "folder" as const },
   { name: "ChecksumHelper.cs", note: "streaming SHA-256", depth: 2, kind: "file" as const },
   { name: "SpeedDiagnostics.cs", note: "post-transfer link hints", depth: 2, kind: "file" as const },
-  { name: "AppSettings.cs", note: "remember display name", depth: 2, kind: "file" as const },
+  { name: "AppSettings.cs", note: "name, theme, Turbo flag", depth: 2, kind: "file" as const },
   { name: "Networking/", depth: 1, kind: "folder" as const },
   { name: "NetworkHelper.cs", note: "local IP + broadcast targets", depth: 2, kind: "file" as const },
   { name: "DiscoveryService.cs", note: "UDP heartbeat, expiry, rename", depth: 2, kind: "file" as const },
@@ -134,9 +134,10 @@ const TREE = [
   { name: "Views/", depth: 1, kind: "folder" as const },
   { name: "MainWindow.xaml(.cs)", note: "devices, progress, log", depth: 2, kind: "file" as const },
   { name: "NameDialog.xaml(.cs)", note: "startup / rename prompt", depth: 2, kind: "file" as const },
+  { name: "SettingsDialog.xaml(.cs)", note: "name, theme, Turbo mode", depth: 2, kind: "file" as const },
   { name: "IncomingTransferDialog.xaml(.cs)", note: "accept or decline", depth: 2, kind: "file" as const },
   { name: "tests/LanTransfer.Tests/", depth: 0, kind: "folder" as const },
-  { name: "Program.cs", note: "12 loopback test groups", depth: 1, kind: "file" as const },
+  { name: "Program.cs", note: "13 loopback test groups", depth: 1, kind: "file" as const },
   { name: "tools/LanTransfer.Bench/", depth: 0, kind: "folder" as const },
   { name: "Program.cs", note: "loopback throughput benchmark", depth: 1, kind: "file" as const },
 ];
@@ -154,6 +155,10 @@ const COMMANDS = [
     label: "Throughput benchmark",
     command: "dotnet run --project tools/LanTransfer.Bench -c Release -- --mb 1024 --runs 3",
   },
+  {
+    label: "Turbo benchmark",
+    command: "dotnet run --project tools/LanTransfer.Bench -c Release -- --mb 512 --runs 5 --turbo",
+  },
 ];
 
 const CHECKLIST = [
@@ -166,7 +171,7 @@ const CHECKS = [
   "SHA-256 vectors, size formatting, 1 MiB block math and Merkle roots",
   "Control channel accept / reject and protocol version 2 negotiation",
   "Transfers from 0 B to 33 MB — byte-exact, matching Merkle roots",
-  "Single-stream pipelining and cancelled receives leave no leftovers",
+  "Single-stream pipelining, Turbo preset (16 streams, pipeline 4) and cancelled-receive cleanup",
   "Garbage and silent connections cannot stall a transfer",
   "Resume: partial kept, blocks validated, tampered and changed sources re-fetched",
   "Two local discovery instances find each other and drop after expiry",
@@ -190,11 +195,12 @@ const ENGINEERING_NOTES = [
 
 const LIMITS = [
   "One transfer at a time; busy peers decline with a reason.",
-  "Both devices need 2.0 (protocol LTB2); older versions are refused with a clear message.",
+  "Both devices need 2.0 or newer (protocol LTB2); older versions are refused with a clear message.",
   "No pause/resume buttons yet — re-offer a failed file to resume; Cancel discards the partial.",
-  "No transfer queue, folder packing or live speed graph in 2.0.",
+  "No transfer queue, folder packing or live speed graph in 2.1.",
+  "Turbo mode is opt-in in Settings. On loopback, Standard beat Turbo (4→8 streams, pipeline 2); Turbo targets high-latency or lossy links and still needs real Wi-Fi/Ethernet validation.",
   "Single broadcast domain; no NAT traversal or cross-subnet routing.",
-  "*881 MiB/s is a best-of-5 loopback run on the development laptop (tools/LanTransfer.Bench); real Wi-Fi/LAN numbers depend on the link and are not tested in CI.",
+  "*1366 MiB/s is the best of 5 loopback runs on the development laptop in Standard mode (tools/LanTransfer.Bench; Turbo measured 1089 MiB/s best in the same session). Real Wi-Fi/LAN numbers depend on the link and are not tested in CI.",
   "WPF UI is Windows-only; the networking layer is portable .NET 8.",
 ];
 
@@ -365,7 +371,7 @@ function AppMockup() {
             </div>
             <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[color:var(--xp-muted)]">
               <span>6.2 MB of 10 MB · 62% · 3.4 MB/s</span>
-              <span className="font-mono">4 streams</span>
+              <span className="font-mono">8 streams · Turbo</span>
             </div>
             <div className="mt-2 flex justify-end gap-1.5">
               <span className="xp-btn xp-btn--sm pointer-events-none">Cancel</span>
@@ -511,7 +517,8 @@ const Index = () => {
               <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-[color:var(--xp-muted)]">
                 LAN Transfer Buddy is a small Windows app that moves files between computers on the same
                 Wi-Fi or LAN — no cloud, no accounts, no cables. Devices find each other automatically,
-                transfers run over a receiver-pulled block engine with adaptive streams, both ends verify
+                transfers run over a receiver-pulled block engine with adaptive streams (plus an opt-in Turbo
+                mode for high-latency links), both ends verify
                 the same Merkle root, and an interrupted transfer picks up where it stopped.
               </p>
 
@@ -824,7 +831,7 @@ const Index = () => {
                 name, and allow the app on <span className="font-bold">Private networks</span> if Windows
                 Firewall asks. Builds are unsigned, so SmartScreen may say “Windows protected your PC” —
                 click <span className="font-bold">More info → Run anyway</span>. Received files are saved
-                to Downloads and verified with SHA-256 on both ends. Name and theme live under{" "}
+                to Downloads and verified with a Merkle root on both ends. Name, theme and Turbo mode live under{" "}
                 <span className="font-bold">Settings</span> in the app header.
               </div>
 
@@ -878,7 +885,7 @@ const Index = () => {
                   Verified over real sockets
                 </legend>
                 <p className="mb-3 text-[11px] text-[color:var(--xp-muted)]">
-                  12 test groups · ~20 s · no test packages · real services over loopback
+                  13 test groups · ~20 s · no test packages · real services over loopback
                 </p>
                 <ul className="space-y-2">
                   {CHECKS.map((check) => (

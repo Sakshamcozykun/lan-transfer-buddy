@@ -16,6 +16,46 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
 
+    <Window.Resources>
+        <Style x:Key="XpCheckBox" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Border x:Name="Box"
+                                    Width="14" Height="14"
+                                    Background="{DynamicResource PanelBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="2"
+                                    VerticalAlignment="Center">
+                                <Path x:Name="Check"
+                                      Data="M 2.5,6 L 5,8.5 L 9.5,3"
+                                      Stroke="{DynamicResource AccentBrush}"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter Margin="7,0,0,0"
+                                              VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="28"
                             ResizeBorderThickness="0"
@@ -60,7 +100,7 @@
                                    FontSize="15"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"/>
-                        <TextBlock Text="Change your display name and appearance."
+                        <TextBlock Text="Change your display name, appearance and transfer tuning."
                                    FontSize="11.5"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Margin="0,3,0,0"/>
@@ -100,6 +140,21 @@
                                  Foreground="{DynamicResource TextPrimaryBrush}"
                                  Checked="Theme_Checked"/>
                 </StackPanel>
+
+                <TextBlock Text="Transfer tuning"
+                           FontSize="11.5"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Margin="2,14,0,5"/>
+                <CheckBox x:Name="TurboCheck"
+                          Style="{StaticResource XpCheckBox}"
+                          Margin="2,2,0,0"
+                          Content="Turbo mode (8 to 16 streams, pipeline 4)"/>
+                <TextBlock Text="Opens more persistent connections and keeps four requests in flight per connection. Aims at high-latency or lossy Wi-Fi/Ethernet links and uses more memory. Wire protocol and integrity checks are unchanged."
+                           FontSize="11"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           TextWrapping="Wrap"
+                           Margin="2,5,0,0"/>
 
                 <Border Background="{DynamicResource PanelBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"

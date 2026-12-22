@@ -709,6 +709,7 @@ namespace LanTransfer.ViewModels
         {
             var ct = cts.Token;
             bool moved = false;
+            bool turbo = AppSettings.LoadTurboMode();
             var options = new ReceiveOptions
             {
                 FileId = request.FileId ?? string.Empty,
@@ -717,6 +718,7 @@ namespace LanTransfer.ViewModels
                 AdaptiveStreams = true,
                 EnableMultipath = true
             };
+            if (turbo) options.EnableTurbo();
             string? partialPath = FileReceiver.GetPartialPath(destPath, safeName, options.FileId);
 
             try
@@ -731,7 +733,7 @@ namespace LanTransfer.ViewModels
                     ? $", resumed {result.ResumedBlocks}/{result.BlockCount} validated blocks"
                     : string.Empty;
                 Log($"Received \"{safeName}\" from {senderLabel} — {ChecksumHelper.FormatFileSize(request.Size)} in {result.Elapsed.TotalSeconds:0.00}s " +
-                    $"({ChecksumHelper.FormatFileSize((long)result.BytesPerSecond)}/s) over {result.StreamsOpened} stream(s){resumeNote} — Merkle hash computed inline ✓");
+                    $"({ChecksumHelper.FormatFileSize((long)result.BytesPerSecond)}/s) over {result.StreamsOpened} stream(s){(turbo ? " in Turbo mode" : string.Empty)}{resumeNote} — Merkle hash computed inline ✓");
                 Log(SpeedDiagnostics.Analyze(request.Size, result.Elapsed, isReceive: true));
 
                 _awaitingReceiveAckFile = safeName;
@@ -920,7 +922,7 @@ namespace LanTransfer.ViewModels
         private void OpenSettings()
         {
             var owner = Application.Current?.MainWindow;
-            var dlg = new SettingsDialog(DisplayName, ThemeManager.IsDark) { Owner = owner };
+            var dlg = new SettingsDialog(DisplayName, ThemeManager.IsDark, AppSettings.LoadTurboMode()) { Owner = owner };
             if (dlg.ShowDialog() != true) return;
 
             string newName = dlg.DisplayName;
@@ -939,6 +941,11 @@ namespace LanTransfer.ViewModels
             OnPropertyChanged(nameof(ThemeActionText));
             if (dark != dlg.OriginalDarkTheme)
                 Log($"Switched to {(dark ? "dark" : "light")} theme.");
+
+            bool turbo = dlg.TurboMode;
+            AppSettings.SaveTurboMode(turbo);
+            if (turbo != dlg.OriginalTurboMode)
+                Log($"Turbo mode {(turbo ? "enabled — 8 to 16 streams, pipeline 4, OS socket buffers" : "disabled")}. Applies to incoming transfers.");
         }
 
         private void ToggleTheme()

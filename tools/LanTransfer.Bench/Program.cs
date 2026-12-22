@@ -11,11 +11,18 @@ namespace LanTransfer.Bench;
 ///
 /// Usage:
 ///   dotnet run --project tools/LanTransfer.Bench -c Release -- [--mb 1024] [--runs 3] [--keep]
+///       [--turbo] [--streams N] [--init N] [--max N] [--pipeline N] [--sockbuf MB]
 ///
 /// Sends a generated file from a FileSender to a FileReceiver over 127.0.0.1, three runs
 /// by default, and prints wall time, MiB/s, CPU utilization, allocation churn and stream
 /// usage, plus an iperf3 loopback reference when iperf3 is on PATH. Because both ends run
 /// in this process, "CPU%" is total process CPU time / wall time (one core = 100%).
+///
+/// Tuning flags override the receiver options:
+///   --turbo       8→16 adaptive streams, pipeline 4, 2 MiB socket buffers
+///   --streams N   exactly N persistent streams (adaptive ramp off)
+///   --init N      starting streams when ramping        --max N   stream cap
+///   --pipeline N  block requests in flight per stream  --sockbuf MB  TCP receive buffer (0 = OS)
 /// </summary>
 internal static class Program
 {
@@ -24,6 +31,8 @@ internal static class Program
         long mb = 1024;
         int runs = 3;
         bool keep = false;
+        bool turbo = false;
+        var options = new ReceiveOptions();
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -36,6 +45,28 @@ internal static class Program
                     break;
                 case "--keep":
                     keep = true;
+                    break;
+                case "--turbo":
+                    turbo = true;
+                    options.EnableTurbo();
+                    break; // later tuning flags override the preset
+                case "--streams" when i + 1 < args.Length:
+                    int streams = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    options.InitialStreams = streams;
+                    options.MaxStreams = streams;
+                    options.AdaptiveStreams = false;
+                    break;
+                case "--init" when i + 1 < args.Length:
+                    options.InitialStreams = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
+                case "--max" when i + 1 < args.Length:
+                    options.MaxStreams = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
+                case "--pipeline" when i + 1 < args.Length:
+                    options.PipelineDepth = int.Parse(args[++i], CultureInfo.InvariantCulture);
+                    break;
+                case "--sockbuf" when i + 1 < args.Length:
+                    options.SocketBufferBytes = int.Parse(args[++i], CultureInfo.InvariantCulture) * 1024 * 1024;
                     break;
                 default:
                     Console.Error.WriteLine($"Unknown argument: {args[i]}");
@@ -62,6 +93,9 @@ internal static class Program
 
         Console.WriteLine($"LAN Transfer Buddy v2 benchmark — {mb} MiB, {runs} run(s), loopback 127.0.0.1, block {TransferProtocol.BlockSize / MiB} MiB");
         Console.WriteLine($"Source: {src} ({new FileInfo(src).Length / (double)MiB:0.0} MiB)");
+        Console.WriteLine($"Tuning: {(turbo ? "Turbo" : "custom")} — streams {options.InitialStreams}→{options.MaxStreams}" +
+                          $"{(options.AdaptiveStreams ? " (adaptive)" : " (fixed)")}, pipeline {options.PipelineDepth}, " +
+                          $"socket buffer {(options.SocketBufferBytes == 0 ? "OS default" : $"{options.SocketBufferBytes / MiB} MiB")}");
         Console.WriteLine();
         Console.WriteLine("  Run   Time(s)     MiB/s    MB/s    CPU%   Alloc(MB)   Streams   Merkle OK");
 
@@ -81,7 +115,7 @@ internal static class Program
             TimeSpan cpuBefore = process.TotalProcessorTime;
             var sw = Stopwatch.StartNew();
 
-            var recvTask = FileReceiver.ReceiveAsync("127.0.0.1", sender.Port, dst, bytes, null, cts.Token);
+            var recvTask = FileReceiver.ReceiveAsync("127.0.0.1", sender.Port, dst, bytes, null, cts.Token, options);
             var sendTask = sender.SendAsync(cts.Token);
             await Task.WhenAll(sendTask, recvTask);
             sw.Stop();

@@ -330,50 +330,130 @@ namespace LanTransfer.Networking
             return true;
         }
 
-        /// <summary>Serves block requests until the client closes, a request is invalid, or all blocks are done.</summary>
+        /// <summary>
+        /// Serves pipelined block requests until the client closes, a request is invalid, or all
+        /// blocks are done. Two buffers per connection let the sender hash the current block while
+        /// it is being written and read the next requested block from disk into the spare buffer
+        /// during the same write (whenever that request has already arrived, so pipeline depth 1
+        /// still works without deadlocking).
+        /// </summary>
         private async Task ServeAsync(NetworkStream stream, CancellationToken ct)
         {
-            byte[] buffer = TransferBuffers.Shared.Rent();
+            byte[] bufferA = TransferBuffers.Shared.Rent();
+            byte[] bufferB = TransferBuffers.Shared.Rent();
             byte[] request = new byte[4];
+            byte[] nextRequest = new byte[4];
             try
             {
+                byte[] current = bufferA;
+                byte[] spare = bufferB;
+                int index = -1;
+                int len = 0;
+                bool havePrefetched = false;
+
                 while (!ct.IsCancellationRequested)
                 {
-                    if (!await TransferIo.ReadExactOrEofAsync(stream, request.AsMemory(0, 4), ct).ConfigureAwait(false))
-                        break;
-                    int index = BinaryPrimitives.ReadInt32LittleEndian(request);
-                    if ((uint)index >= (uint)_blockCount) break; // out-of-range request: drop this connection
-
-                    int len = TransferProtocol.BlockLength(_fileSize, index, _blockCount);
-                    if (len > 0)
+                    if (!havePrefetched)
                     {
-                        await ReadBlockIntoAsync(_handle, index, buffer, len, ct).ConfigureAwait(false);
-                        await stream.WriteAsync(buffer.AsMemory(0, len), ct).ConfigureAwait(false);
+                        if (!await TransferIo.ReadExactOrEofAsync(stream, request.AsMemory(0, 4), ct).ConfigureAwait(false))
+                            break;
+                        index = BinaryPrimitives.ReadInt32LittleEndian(request);
+                        if ((uint)index >= (uint)_blockCount) break; // out-of-range request: drop this connection
+                        len = TransferProtocol.BlockLength(_fileSize, index, _blockCount);
+                        if (len > 0)
+                            await ReadBlockIntoAsync(_handle, index, current, len, ct).ConfigureAwait(false);
+                    }
+                    havePrefetched = false;
+
+                    // Start the socket write first, then hash the same buffer while it is in flight.
+                    Task? writeTask = len > 0 ? stream.WriteAsync(current.AsMemory(0, len), ct).AsTask() : null;
+                    string? known;
+                    if (len == 0)
+                    {
+                        known = TransferProtocol.HashBlock(ReadOnlySpan<byte>.Empty);
+                    }
+                    else
+                    {
+                        known = Volatile.Read(ref _blockHashes[index]);
+                        if (known == null)
+                            known = TransferProtocol.HashBlock(current.AsSpan(0, len));
                     }
 
-                    string? known = Volatile.Read(ref _blockHashes[index]);
-                    if (known == null)
+                    // If the next request is already buffered, load its block into the spare buffer
+                    // while the current write and hash are still running.
+                    bool peerDone = false;
+                    bool nextPrefetched = false;
+                    int nextIndex = -1;
+                    int nextLen = 0;
+                    Task? nextReadTask = null;
+                    if (writeTask != null && stream.DataAvailable)
                     {
-                        known = TransferProtocol.HashBlock(buffer.AsSpan(0, len));
-                        Volatile.Write(ref _blockHashes[index], known);
+                        if (await TransferIo.ReadExactOrEofAsync(stream, nextRequest.AsMemory(0, 4), ct).ConfigureAwait(false))
+                        {
+                            int idx = BinaryPrimitives.ReadInt32LittleEndian(nextRequest);
+                            if ((uint)idx < (uint)_blockCount)
+                            {
+                                int nlen = TransferProtocol.BlockLength(_fileSize, idx, _blockCount);
+                                nextIndex = idx;
+                                nextLen = nlen;
+                                nextPrefetched = true;
+                                if (nlen > 0)
+                                    nextReadTask = ReadBlockIntoAsync(_handle, idx, spare, nlen, ct);
+                            }
+                            else
+                            {
+                                peerDone = true;
+                            }
+                        }
+                        else
+                        {
+                            peerDone = true;
+                        }
                     }
 
-                    if (Interlocked.Exchange(ref _claimed[index], 1) == 0)
+                    try
                     {
-                        int done = Interlocked.Increment(ref _doneCount);
-                        long bytes = Interlocked.Add(ref _bytesTransferred, len);
-                        Volatile.Write(ref _lastActivityTicks, Stopwatch.GetTimestamp());
-                        OnProgress?.Invoke(bytes, _fileSize);
-                        if (done >= _blockCount)
-                            _allServed.TrySetResult();
-                        // Keep serving until the receiver closes this connection: it may still be
-                        // reading requests that were pipelined before the final block was claimed.
+                        if (writeTask != null) await writeTask.ConfigureAwait(false);
+                        if (nextReadTask != null) await nextReadTask.ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        if (nextReadTask != null) { try { await nextReadTask.ConfigureAwait(false); } catch { /* observe */ } }
+                        throw;
+                    }
+
+                    Volatile.Write(ref _blockHashes[index], known!); // also records the empty-block hash for 0-byte files
+                    RecordServed(index, len);
+
+                    if (peerDone) break;
+                    if (nextPrefetched)
+                    {
+                        (current, spare) = (spare, current);
+                        index = nextIndex;
+                        len = nextLen;
+                        havePrefetched = true;
                     }
                 }
             }
             finally
             {
-                TransferBuffers.Shared.Return(buffer);
+                TransferBuffers.Shared.Return(bufferA);
+                TransferBuffers.Shared.Return(bufferB);
+            }
+        }
+
+        private void RecordServed(int index, int len)
+        {
+            if (Interlocked.Exchange(ref _claimed[index], 1) == 0)
+            {
+                int done = Interlocked.Increment(ref _doneCount);
+                long bytes = Interlocked.Add(ref _bytesTransferred, len);
+                Volatile.Write(ref _lastActivityTicks, Stopwatch.GetTimestamp());
+                OnProgress?.Invoke(bytes, _fileSize);
+                if (done >= _blockCount)
+                    _allServed.TrySetResult();
+                // Keep serving until the receiver closes this connection: it may still be
+                // reading requests that were pipelined before the final block was claimed.
             }
         }
 

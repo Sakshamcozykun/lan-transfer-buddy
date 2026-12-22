@@ -18,18 +18,22 @@ namespace LanTransfer.Views
         public string DisplayName { get; private set; } = string.Empty;
         public bool DarkTheme => DarkRadio.IsChecked == true;
         public bool OriginalDarkTheme => _originalDark;
+        public bool TurboMode => TurboCheck.IsChecked == true;
+        public bool OriginalTurboMode { get; }
 
-        public SettingsDialog(string initialName, bool darkTheme)
+        public SettingsDialog(string initialName, bool darkTheme, bool turboMode = false)
         {
             InitializeComponent();
 
             _originalDark = darkTheme;
+            OriginalTurboMode = turboMode;
             DisplayName = initialName ?? string.Empty;
             NameBox.Text = DisplayName;
             NameBox.TextChanged += (_, _) => ErrorText.Visibility = Visibility.Collapsed;
 
             LightRadio.IsChecked = !darkTheme;
             DarkRadio.IsChecked = darkTheme;
+            TurboCheck.IsChecked = turboMode;
 
             DownloadsPathText.Text = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
