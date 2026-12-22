@@ -34,3 +34,8 @@ TestResults/
 release/
 release-selfcontained/
 publish/
+
+# Partial/resume files from interrupted transfers
+*.ltbpart
+*.ltbmeta
+

@@ -19,7 +19,8 @@ namespace LanTransfer.Networking
     }
 
     /// <summary>Result of asking a peer to accept a file.</summary>
-    public sealed record FileRequestOutcome(bool Accepted, int TransferPort, string RejectReason = "");
+    public sealed record FileRequestOutcome(
+        bool Accepted, int TransferPort, string RejectReason = "", int ProtocolVersion = 0);
 
     /// <summary>
     /// Manages the TCP control channel: listens for incoming requests and sends
@@ -114,7 +115,7 @@ namespace LanTransfer.Networking
             {
                 case MessageTypes.FileAccept:
                     var accept = JsonSerializer.Deserialize<FileAcceptPayload>(response.Payload, ProtocolJson.Options);
-                    return new FileRequestOutcome(true, accept?.TransferPort ?? request.TransferPort);
+                    return new FileRequestOutcome(true, accept?.TransferPort ?? request.TransferPort, string.Empty, accept?.ProtocolVersion ?? 0);
 
                 case MessageTypes.FileReject:
                     var reject = JsonSerializer.Deserialize<FileRejectPayload>(response.Payload, ProtocolJson.Options);
@@ -249,7 +250,11 @@ namespace LanTransfer.Networking
                 {
                     Type = MessageTypes.FileAccept,
                     Payload = JsonSerializer.Serialize(
-                        new FileAcceptPayload { TransferPort = payload!.TransferPort }, ProtocolJson.Options)
+                        new FileAcceptPayload
+                        {
+                            TransferPort = payload!.TransferPort,
+                            ProtocolVersion = TransferProtocol.Version
+                        }, ProtocolJson.Options)
                 };
             }
             else

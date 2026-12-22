@@ -15,8 +15,8 @@ namespace LanTransfer.Protocol
     /// <summary>Hard limits used to sanity-check untrusted input from the network.</summary>
     public static class ProtocolLimits
     {
-        /// <summary>Largest file the UI will offer to send or accept (100 GB).</summary>
-        public const long MaxFileSizeBytes = 100L * 1024 * 1024 * 1024;
+        /// <summary>Largest file the UI will offer to send or accept (1 TiB; v1 stopped at 100 GB).</summary>
+        public const long MaxFileSizeBytes = 1024L * 1024 * 1024 * 1024;
 
         /// <summary>Upper bound for a single control-channel message.</summary>
         public const int MaxControlMessageBytes = 1024 * 1024;
@@ -72,9 +72,20 @@ namespace LanTransfer.Protocol
         [JsonPropertyName("size")]
         public long Size { get; set; }
 
-        /// <summary>Lower-case SHA-256 hex digest of the file.</summary>
+        /// <summary>
+        /// Lower-case SHA-256 hex digest of the file (protocol v1), or the Merkle root of the
+        /// per-block SHA-256 hashes (protocol v2, computed while streaming - no pre-pass).
+        /// </summary>
         [JsonPropertyName("checksum")]
         public string Checksum { get; set; } = string.Empty;
+
+        /// <summary>Data-plane protocol version. 0/absent means a legacy v1 sender.</summary>
+        [JsonPropertyName("protocolVersion")]
+        public int ProtocolVersion { get; set; }
+
+        /// <summary>Cheap content fingerprint of the source file (protocol v2), used for resume.</summary>
+        [JsonPropertyName("fileId")]
+        public string FileId { get; set; } = string.Empty;
 
         /// <summary>TCP port the sender is already listening on for the data streams.</summary>
         [JsonPropertyName("transferPort")]
@@ -93,6 +104,10 @@ namespace LanTransfer.Protocol
     {
         [JsonPropertyName("transferPort")]
         public int TransferPort { get; set; }
+
+        /// <summary>Highest data-plane protocol version the receiver speaks.</summary>
+        [JsonPropertyName("protocolVersion")]
+        public int ProtocolVersion { get; set; }
     }
 
     public class FileRejectPayload
@@ -115,6 +130,10 @@ namespace LanTransfer.Protocol
 
         [JsonPropertyName("reason")]
         public string Reason { get; set; } = string.Empty;
+
+        /// <summary>Control port of the sender of this message, so the peer can reply with its verdict.</summary>
+        [JsonPropertyName("controlPort")]
+        public int ControlPort { get; set; }
     }
 
     public class ErrorPayload

@@ -45,6 +45,11 @@ namespace LanTransfer.ViewModels
 
         // Verification handshake for the file we last sent
         private string? _awaitingAckFile;
+        private string? _awaitingAckRoot;
+        private string? _awaitingAckPeerIp;
+        private TransferCompletePayload? _pendingAckPayload;
+        private string? _awaitingReceiveAckFile;
+        private string? _pendingReceivePath;
         private bool _ackReceivedForCurrentSend;
         private bool _awaitingAckSuccess;
 
@@ -323,10 +328,22 @@ namespace LanTransfer.ViewModels
                 else
                 {
                     text = $"{ChecksumHelper.FormatFileSize(done)} of {ChecksumHelper.FormatFileSize(total)}  ·  {pct:0}%";
-                    if (speed > 0 && !isFinal) text += $"  ·  {ChecksumHelper.FormatFileSize((long)speed)}/s";
+                    if (speed > 0 && !isFinal)
+                    {
+                        text += $"  ·  {ChecksumHelper.FormatFileSize((long)speed)}/s";
+                        double eta = (total - done) / speed;
+                        if (eta > 0 && eta < 86_400) text += $"  ·  ETA {FormatEta(eta)}";
+                    }
                 }
                 ProgressText = text;
             });
+        }
+
+        private static string FormatEta(double seconds)
+        {
+            if (seconds < 60) return $"{Math.Max(1, (int)Math.Ceiling(seconds))}s";
+            if (seconds < 3600) return $"{(int)(seconds / 60)}m {(int)(seconds % 60):00}s";
+            return $"{(int)(seconds / 3600)}h {(int)(seconds % 3600 / 60):00}m";
         }
 
         // === Send File ========================================================
@@ -375,15 +392,14 @@ namespace LanTransfer.ViewModels
 
                 // Reset verification tracking for this send.
                 _awaitingAckFile = null;
+                _awaitingAckRoot = null;
+                _awaitingAckPeerIp = null;
+                _pendingAckPayload = null;
                 _ackReceivedForCurrentSend = false;
 
-                SetStatus("Computing SHA-256 checksum…", "Working");
-                ProgressText = $"Hashing {fi.Name}…";
-                var hashProgress = new Progress<long>(hashed => ReportProgress(opId, hashed, fi.Length));
-                string checksum = await ChecksumHelper.ComputeSha256Async(filePath, hashProgress, cts.Token);
-
                 // Bind the data listener BEFORE asking the peer, so it is already
-                // listening by the time the peer accepts and connects.
+                // listening by the time the peer accepts and connects. V2 has NO
+                // pre-hash pass: every 1 MiB block is hashed while it streams.
                 sender = new FileSender(filePath);
                 sender.OnProgress = (done, total) => ReportProgress(opId, done, total);
 
@@ -391,7 +407,9 @@ namespace LanTransfer.ViewModels
                 {
                     Filename = fi.Name,
                     Size = fi.Length,
-                    Checksum = checksum,
+                    Checksum = string.Empty,
+                    ProtocolVersion = TransferProtocol.Version,
+                    FileId = sender.FileId,
                     TransferPort = sender.Port,
                     SenderName = DisplayName,
                     SenderPort = _control.ListeningPort
@@ -414,44 +432,60 @@ namespace LanTransfer.ViewModels
                     return;
                 }
 
+                if (outcome.ProtocolVersion < TransferProtocol.Version)
+                {
+                    Log($"[Error] {target.Name} runs an older LAN Transfer Buddy without the v2 transfer engine.");
+                    SetStatus("Receiver needs LAN Transfer Buddy 2.0", "Error");
+                    ProgressText = "Update the app on the other device to send with the v2 engine.";
+                    return;
+                }
+
                 accepted = true;
                 _awaitingAckFile = fi.Name;
+                _awaitingAckPeerIp = target.IpAddress;
 
-                Log($"{target.Name} accepted. Sending over {sender.ChunkCount} stream{(sender.ChunkCount == 1 ? "" : "s")}…");
+                Log($"{target.Name} accepted. Streaming with pull-scheduled 1 MiB blocks (adaptive streams)…");
                 SetStatus($"Sending \"{fi.Name}\" to {target.Name}…", "Working");
                 ProgressPercent = 0;
 
+                var sendSw = Stopwatch.StartNew();
                 await sender.SendAsync(cts.Token);
+                sendSw.Stop();
+                _awaitingAckRoot = sender.RootHash;
 
-                // All bytes are on the wire. The receiver verifies the checksum and
-                // reports back asynchronously via OnTransferCompleteReceived.
+                double sendRate = fi.Length / Math.Max(0.0001, sendSw.Elapsed.TotalSeconds);
+                Log($"Finished sending \"{fi.Name}\" — {ChecksumHelper.FormatFileSize(fi.Length)} in {sendSw.Elapsed.TotalSeconds:0.00}s " +
+                    $"({ChecksumHelper.FormatFileSize((long)sendRate)}/s) over {sender.StreamsUsed} stream(s).");
+                Log(SpeedDiagnostics.Analyze(fi.Length, sendSw.Elapsed, isReceive: false));
+
+                // All bytes are on the wire. The receiver computed its Merkle root while
+                // streaming and reports it asynchronously via OnTransferCompleteReceived.
                 ProgressPercent = 100;
                 ProgressText = $"{ChecksumHelper.FormatFileSize(fi.Length)} of {ChecksumHelper.FormatFileSize(fi.Length)}  ·  100%";
-                if (_ackReceivedForCurrentSend)
+
+                TransferCompletePayload? earlyAck = _pendingAckPayload;
+                if (earlyAck != null)
                 {
-                    if (_awaitingAckSuccess)
-                    {
-                        SetStatus("Delivered ✓ — checksum verified by receiver", "Success");
-                    }
-                    else
-                    {
-                        SetStatus("Delivery problem — receiver could not verify the file", "Error");
-                    }
+                    _pendingAckPayload = null;
+                    ProcessSendAck(target.IpAddress, earlyAck);
                 }
-                else
+                else if (!_ackReceivedForCurrentSend)
                 {
-                    SetStatus("Sent — waiting for the receiver to verify…", "Working");
+                    SetStatus("Sent — waiting for the receiver's Merkle hash…", "Working");
                 }
-                Log($"Finished sending \"{fi.Name}\" ({ChecksumHelper.FormatFileSize(fi.Length)}).");
             }
             catch (OperationCanceledException)
             {
+                _awaitingAckFile = null;
+                _awaitingAckRoot = null;
                 Log(sendingFileName != null ? $"Send of \"{sendingFileName}\" cancelled." : "Send cancelled.");
                 SetStatus("Transfer cancelled", "Idle");
                 ProgressText = "Cancelled.";
             }
             catch (Exception ex)
             {
+                _awaitingAckFile = null;
+                _awaitingAckRoot = null;
                 Log($"[Error] Sending failed: {ex.Message}");
                 SetStatus("Transfer failed", "Error");
                 ProgressText = ex.Message;
@@ -468,35 +502,98 @@ namespace LanTransfer.ViewModels
 
         private void OnTransferCompleteReceived(string senderIp, TransferCompletePayload ack)
         {
-            string file = string.IsNullOrWhiteSpace(ack.Filename) ? "the file" : ack.Filename.Trim();
-            string reason = string.IsNullOrWhiteSpace(ack.Reason) ? "unknown reason" : ack.Reason.Trim();
-
             PostToUi(() =>
             {
-                bool isCurrent = _awaitingAckFile != null &&
-                                 string.Equals(_awaitingAckFile, file, StringComparison.OrdinalIgnoreCase);
+                string file = string.IsNullOrWhiteSpace(ack.Filename) ? "the file" : ack.Filename.Trim();
+                bool isCurrentSend = _awaitingAckFile != null &&
+                                     string.Equals(_awaitingAckFile, file, StringComparison.OrdinalIgnoreCase) &&
+                                     (_awaitingAckPeerIp == null ||
+                                      string.Equals(_awaitingAckPeerIp, senderIp, StringComparison.OrdinalIgnoreCase));
 
-                if (ack.Success)
+                if (isCurrentSend)
                 {
-                    Log($"Receiver verified \"{file}\" ✓");
-                    if (isCurrent)
-                    {
-                        _ackReceivedForCurrentSend = true;
-                        _awaitingAckSuccess = true;
-                        SetStatus("Delivered ✓ — checksum verified by receiver", "Success");
-                    }
+                    // The receiver can finish hashing before SendAsync returns: stash its report
+                    // and compare it against RootHash as soon as the sender knows its own root.
+                    if (_awaitingAckRoot == null) _pendingAckPayload = ack;
+                    else ProcessSendAck(senderIp, ack);
+                    return;
                 }
-                else
+
+                // Otherwise this is the receiver-side verdict from the sender of a file we received.
+                if (_awaitingReceiveAckFile != null &&
+                    string.Equals(_awaitingReceiveAckFile, file, StringComparison.OrdinalIgnoreCase))
                 {
-                    Log($"[Warning] Receiver reported a problem with \"{file}\": {reason}");
-                    if (isCurrent)
+                    _awaitingReceiveAckFile = null;
+                    if (ack.Success)
                     {
-                        _ackReceivedForCurrentSend = true;
-                        _awaitingAckSuccess = false;
-                        SetStatus($"Delivery problem: {reason}", "Error");
+                        Log($"Sender confirmed \"{file}\" — Merkle hash verified on both devices ✓");
+                        SetStatus("Received ✓ — integrity verified", "Success");
+                        if (IsBusy) ProgressText += "  ·  integrity verified ✓";
+                    }
+                    else
+                    {
+                        string reason = string.IsNullOrWhiteSpace(ack.Reason) ? "Merkle hash mismatch" : ack.Reason.Trim();
+                        Log($"[Warning] Sender rejected the integrity of \"{file}\": {reason} — the file was discarded.");
+                        if (!string.IsNullOrEmpty(_pendingReceivePath)) TryDeleteFile(_pendingReceivePath);
+                        _pendingReceivePath = null;
+                        SetStatus("Integrity check failed — file discarded", "Error");
+                        ProgressText = "Integrity check failed. The corrupted download was removed.";
                     }
                 }
             });
+        }
+
+        /// <summary>Compares the receiver's Merkle root with ours, then sends it our verdict. UI thread.</summary>
+        private void ProcessSendAck(string senderIp, TransferCompletePayload ack)
+        {
+            string file = string.IsNullOrWhiteSpace(ack.Filename) ? "the file" : ack.Filename.Trim();
+            string reason = string.IsNullOrWhiteSpace(ack.Reason) ? "unknown reason" : ack.Reason.Trim();
+            _ackReceivedForCurrentSend = true;
+
+            if (!ack.Success)
+            {
+                _awaitingAckSuccess = false;
+                Log($"[Warning] Receiver reported a problem with \"{file}\": {reason}");
+                SetStatus($"Delivery problem: {reason}", "Error");
+                return;
+            }
+
+            bool matches = _awaitingAckRoot != null &&
+                           string.Equals(ack.Checksum, _awaitingAckRoot, StringComparison.OrdinalIgnoreCase);
+            _awaitingAckSuccess = matches;
+            if (matches)
+            {
+                Log($"Receiver's Merkle hash matches \"{file}\" ✓");
+                SetStatus("Delivered ✓ — Merkle hash verified on both devices", "Success");
+            }
+            else
+            {
+                Log($"[Warning] Merkle hash mismatch for \"{file}\": sender {_awaitingAckRoot}, receiver {ack.Checksum}");
+                SetStatus("Delivery problem — Merkle hash mismatch", "Error");
+            }
+
+            if (ack.ControlPort > 0 && ack.ControlPort <= 65535)
+                _ = ReplyVerificationAsync(senderIp, ack.ControlPort, file, matches, _awaitingAckRoot ?? string.Empty);
+        }
+
+        private async Task ReplyVerificationAsync(string receiverIp, int receiverPort, string file, bool ok, string root)
+        {
+            try
+            {
+                using var ackCts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                await _control.SendTransferCompleteAsync(receiverIp, receiverPort, new TransferCompletePayload
+                {
+                    Success = ok,
+                    Checksum = root,
+                    Filename = file,
+                    Reason = ok ? string.Empty : "Merkle hash mismatch",
+                    ControlPort = _control.ListeningPort
+                }, ackCts.Token);
+            }
+            catch (Exception ex)
+            {
+                Log($"[Info] Could not send the verification verdict: {ex.Message}");
+            }
         }
 
         // === Receive File (incoming request handler) ==========================
@@ -514,9 +611,9 @@ namespace LanTransfer.ViewModels
             string? invalid = ValidateIncomingRequest(request, out string safeName);
             if (invalid != null)
             {
-                Log($"[Warning] Ignored an invalid request from {senderIp}: {invalid}");
+                Log($"[Warning] Rejected a request from {senderIp}: {invalid}");
                 ReleaseGate();
-                return FileRequestDecision.Reject("Invalid request.");
+                return FileRequestDecision.Reject(invalid);
             }
 
             string destPath = GetUniqueDestinationPath(_downloadsDir, safeName);
@@ -538,11 +635,22 @@ namespace LanTransfer.ViewModels
             string senderLabel = SanitizeDisplayName(request.SenderName, senderIp);
             var cts = new CancellationTokenSource();
 
+            string? partialPath = FileReceiver.GetPartialPath(destPath, safeName, request.FileId);
+            long partialBytes = 0;
+            if (partialPath != null && File.Exists(partialPath))
+            {
+                try { partialBytes = new FileInfo(partialPath).Length; } catch { /* best effort */ }
+            }
+            if (partialBytes > 0)
+                Log($"Found {ChecksumHelper.FormatFileSize(partialBytes)} of \"{safeName}\" from an earlier attempt — will resume and validate each block.");
+
             await OnUiAsync(() =>
             {
                 BeginOperation(cts);
                 SetStatus($"Incoming file from {senderLabel}…", "Working");
-                ProgressText = "Waiting for you to accept or decline the file…";
+                ProgressText = partialBytes > 0
+                    ? $"Resuming from {ChecksumHelper.FormatFileSize(partialBytes)} — waiting for you to accept…"
+                    : "Waiting for you to accept or decline the file…";
             });
             int opId = Volatile.Read(ref _activeOpId);
 
@@ -601,61 +709,54 @@ namespace LanTransfer.ViewModels
         {
             var ct = cts.Token;
             bool moved = false;
+            var options = new ReceiveOptions
+            {
+                FileId = request.FileId ?? string.Empty,
+                OriginalFileName = safeName,
+                AllowResume = true,
+                AdaptiveStreams = true,
+                EnableMultipath = true
+            };
+            string? partialPath = FileReceiver.GetPartialPath(destPath, safeName, options.FileId);
 
             try
             {
-                await FileReceiver.ReceiveAsync(
+                var result = await FileReceiver.ReceiveAsync(
                     senderIp, request.TransferPort, destPath, request.Size,
-                    (done, total) => ReportProgress(opId, done, total), ct);
+                    (done, total) => ReportProgress(opId, done, total), ct, options);
                 moved = true;
+                _pendingReceivePath = destPath;
 
+                string resumeNote = result.ResumedBlocks > 0
+                    ? $", resumed {result.ResumedBlocks}/{result.BlockCount} validated blocks"
+                    : string.Empty;
+                Log($"Received \"{safeName}\" from {senderLabel} — {ChecksumHelper.FormatFileSize(request.Size)} in {result.Elapsed.TotalSeconds:0.00}s " +
+                    $"({ChecksumHelper.FormatFileSize((long)result.BytesPerSecond)}/s) over {result.StreamsOpened} stream(s){resumeNote} — Merkle hash computed inline ✓");
+                Log(SpeedDiagnostics.Analyze(request.Size, result.Elapsed, isReceive: true));
+
+                _awaitingReceiveAckFile = safeName;
                 await OnUiAsync(() =>
                 {
-                    SetStatus($"Verifying checksum of \"{safeName}\"…", "Working");
-                    ProgressText = "Verifying SHA-256 checksum…";
+                    ProgressPercent = 100;
+                    ProgressText = $"{ChecksumHelper.FormatFileSize(request.Size)}  ·  100%  ·  Saved to Downloads";
+                    SetStatus("Received ✓ — verifying Merkle hash with sender…", "Working");
                 });
 
-                string actualHash = await ChecksumHelper.ComputeSha256Async(destPath, ct);
-                bool verified = string.Equals(actualHash, request.Checksum, StringComparison.OrdinalIgnoreCase);
-
-                if (verified)
+                // No post-transfer hashing pass: RootHash was folded from the per-block
+                // hashes computed while the bytes streamed in. The sender compares it with
+                // its own independently computed root and replies with the verdict.
+                await NotifySenderAsync(senderIp, request.SenderPort, new TransferCompletePayload
                 {
-                    Log($"Received \"{safeName}\" from {senderLabel} — checksum verified ✓");
-                    await OnUiAsync(() =>
-                    {
-                        ProgressPercent = 100;
-                        ProgressText = $"{ChecksumHelper.FormatFileSize(request.Size)}  ·  100%  ·  Saved to Downloads";
-                        SetStatus("Received ✓ — checksum verified", "Success");
-                    });
-                    await NotifySenderAsync(senderIp, request.SenderPort, new TransferCompletePayload
-                    {
-                        Success = true,
-                        Checksum = actualHash,
-                        Filename = safeName
-                    });
-                }
-                else
-                {
-                    TryDeleteFile(destPath);
-                    moved = false;
-                    Log($"[Warning] Checksum mismatch for \"{safeName}\" from {senderLabel} — the corrupted file was discarded.");
-                    await OnUiAsync(() =>
-                    {
-                        ProgressText = "Integrity check failed. The corrupted download was removed.";
-                        SetStatus("Checksum mismatch — file discarded", "Error");
-                    });
-                    await NotifySenderAsync(senderIp, request.SenderPort, new TransferCompletePayload
-                    {
-                        Success = false,
-                        Checksum = actualHash,
-                        Filename = safeName,
-                        Reason = "Checksum mismatch"
-                    });
-                }
+                    Success = true,
+                    Checksum = result.RootHash,
+                    Filename = safeName,
+                    ControlPort = _control.ListeningPort
+                });
             }
             catch (OperationCanceledException)
             {
-                if (moved) TryDeleteFile(destPath); // cancelled during verification: do not keep an unverified file
+                if (moved) TryDeleteFile(destPath);
+                _awaitingReceiveAckFile = null;
                 Log($"Receive of \"{safeName}\" cancelled.");
                 await OnUiAsync(() =>
                 {
@@ -666,23 +767,30 @@ namespace LanTransfer.ViewModels
                 {
                     Success = false,
                     Filename = safeName,
-                    Reason = "Cancelled by the receiver"
+                    Reason = "Cancelled by the receiver",
+                    ControlPort = _control.ListeningPort
                 });
             }
             catch (Exception ex)
             {
                 if (moved) TryDeleteFile(destPath);
-                Log($"[Error] Receiving \"{safeName}\" failed: {ex.Message}");
+                _awaitingReceiveAckFile = null;
+                bool keptPartial = partialPath != null && File.Exists(partialPath);
+                Log($"[Error] Receiving \"{safeName}\" failed: {ex.Message}" +
+                    (keptPartial ? " — partial data kept for resume; send the same file again to continue." : string.Empty));
                 await OnUiAsync(() =>
                 {
-                    ProgressText = "No file was saved.";
+                    ProgressText = keptPartial
+                        ? "Transfer interrupted — partial data kept. Send the same file again to resume."
+                        : "No file was saved.";
                     SetStatus("Transfer failed", "Error");
                 });
                 await NotifySenderAsync(senderIp, request.SenderPort, new TransferCompletePayload
                 {
                     Success = false,
                     Filename = safeName,
-                    Reason = "Transfer failed on the receiver"
+                    Reason = "Transfer failed on the receiver",
+                    ControlPort = _control.ListeningPort
                 });
             }
             finally
@@ -710,14 +818,17 @@ namespace LanTransfer.ViewModels
         private static string? ValidateIncomingRequest(FileRequestPayload request, out string safeName)
         {
             safeName = string.Empty;
-            if (request == null) return "empty payload";
-            if (request.Size < 0 || request.Size > ProtocolLimits.MaxFileSizeBytes) return "invalid file size";
-            if (request.TransferPort <= 0 || request.TransferPort > 65535) return "invalid transfer port";
-            if (request.SenderPort < 0 || request.SenderPort > 65535) return "invalid sender port";
-            if (!ChecksumHelper.IsValidSha256(request.Checksum)) return "invalid checksum";
+            if (request == null) return "Invalid request.";
+            if (request.ProtocolVersion < TransferProtocol.Version)
+                return "This device runs LAN Transfer Buddy 2.0 — update the sender to transfer to it.";
+            if (request.Size < 0 || request.Size > ProtocolLimits.MaxFileSizeBytes) return "Invalid file size.";
+            if (request.TransferPort <= 0 || request.TransferPort > 65535) return "Invalid transfer port.";
+            if (request.SenderPort < 0 || request.SenderPort > 65535) return "Invalid sender port.";
+            if (!string.IsNullOrEmpty(request.Checksum) && !ChecksumHelper.IsValidSha256(request.Checksum))
+                return "Invalid checksum.";
 
             safeName = SanitizeFileName(request.Filename);
-            if (safeName.Length == 0) return "invalid filename";
+            if (safeName.Length == 0) return "Invalid filename.";
             return null;
         }
 
