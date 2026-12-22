@@ -42,10 +42,10 @@ const PORTABLE_URL = `${DOWNLOAD_BASE}/LanTransfer.exe`;
 const PORTABLE_ZIP_URL = `${DOWNLOAD_BASE}/LanTransferBuddy-portable-win-x64.zip`;
 
 const STATS = [
-  { value: "4", label: "parallel TCP streams" },
-  { value: "2 s", label: "discovery heartbeat" },
+  { value: "4→8", label: "adaptive TCP streams" },
+  { value: "881 MiB/s", label: "best loopback benchmark*" },
+  { value: "1 TiB", label: "max file size" },
   { value: "0", label: "servers or accounts" },
-  { value: "100 GB", label: "max file size" },
 ];
 
 const FEATURES = [
@@ -56,28 +56,28 @@ const FEATURES = [
   },
   {
     icon: Zap,
-    title: "Parallel chunk transfer",
-    body: "Files are split into balanced ranges across up to four TCP connections, each stream requesting its exact chunk index. Constant memory, no waiting on a single socket.",
+    title: "Pull-scheduled block engine",
+    body: "The receiver pulls 1 MiB blocks over 4→8 TCP streams, two requests in flight per stream, ramping only while throughput still climbs. No pre-hash pass — bytes start moving immediately.",
   },
   {
     icon: ShieldCheck,
-    title: "SHA-256 on both ends",
-    body: "The sender hashes the file before offering it, the receiver hashes what it saved and reports back. Both windows only show “checksum verified” when the bytes really match.",
+    title: "Merkle-verified on both ends",
+    body: "Every block is hashed while it streams. Both ends build the same root over all block hashes and compare it before either reports success. A mismatch discards the file.",
+  },
+  {
+    icon: FolderDown,
+    title: "Resume after a drop",
+    body: "A failed transfer keeps a .ltbmeta sidecar with per-block hashes. Offer the same file again and the sender re-validates every claimed block — only the missing blocks travel.",
   },
   {
     icon: HardDrive,
     title: "Safe by design",
-    body: "Peer-supplied names are reduced to safe leaf names, reserved device names are escaped, existing files are never overwritten, and disk space is checked before the prompt.",
-  },
-  {
-    icon: FolderDown,
-    title: "Atomic downloads",
-    body: "Data lands in a .part file and is moved into place only after every byte arrives. Cancelled, failed or corrupt transfers delete their partial data instead of leaving debris.",
+    body: "Peer-supplied names are reduced to safe leaf names, reserved device names are escaped, existing files are never overwritten, and disk space is checked before the prompt. Downloads land in a temp file and are moved into place only on success.",
   },
   {
     icon: MonitorSmartphone,
     title: "Clean WPF interface",
-    body: "A minimal themed window with an initials avatar list, live speed, status states, accept/decline dialog, one-click Downloads folder and an auto-scrolling activity log.",
+    body: "A minimal themed window with an initials avatar list, live speed and ETA, post-transfer speed diagnostics, accept/decline dialog, one-click Downloads folder and an auto-scrolling activity log.",
   },
 ];
 
@@ -89,7 +89,7 @@ const STEPS = [
   },
   {
     title: "The sender offers a file",
-    body: "Pick a device, choose a file. The app hashes it, binds its data listener first — so the peer can connect immediately — then sends the offer over the control channel.",
+    body: "Pick a device, choose a file. The app computes a cheap FileId (size, mtime, first and last megabyte), binds its data listener first — so the peer can connect immediately — then sends the version 2 offer.",
     tag: "TCP 40000–49999",
   },
   {
@@ -98,14 +98,14 @@ const STEPS = [
     tag: "file_request → file_accept",
   },
   {
-    title: "Streams fill in the file",
-    body: "Up to four connections each send a 4-byte chunk index and stream that byte range. The receiver writes through one shared file handle into a unique temporary file.",
-    tag: "ephemeral TCP",
+    title: "Streams pull blocks",
+    body: "Over protocol LTB2 the receiver opens 4 streams (ramping to 8 while throughput climbs), sends its resume manifest, then asks for 1 MiB block indices with two requests in flight per connection. The sender answers with exact block bytes; both sides hash each block inline.",
+    tag: "LTB2 · ephemeral TCP",
   },
   {
-    title: "Both sides verify",
-    body: "The receiver hashes the finished file, compares it with the offer and reports the result back. A mismatch discards the file and flags the transfer on both machines.",
-    tag: "transfer_complete",
+    title: "Both roots must match",
+    body: "Each side computes the root over all block hashes. The receiver reports its root, the sender replies with a verdict, and both windows show verified only when the roots match. A mismatch discards the file.",
+    tag: "transfer_complete → verdict",
   },
 ];
 
@@ -120,12 +120,15 @@ const TREE = [
   { name: "MessageModels.cs", note: "wire messages, JSON, limits", depth: 2, kind: "file" as const },
   { name: "Utils/", depth: 1, kind: "folder" as const },
   { name: "ChecksumHelper.cs", note: "streaming SHA-256", depth: 2, kind: "file" as const },
+  { name: "SpeedDiagnostics.cs", note: "post-transfer link hints", depth: 2, kind: "file" as const },
   { name: "AppSettings.cs", note: "remember display name", depth: 2, kind: "file" as const },
   { name: "Networking/", depth: 1, kind: "folder" as const },
   { name: "NetworkHelper.cs", note: "local IP + broadcast targets", depth: 2, kind: "file" as const },
   { name: "DiscoveryService.cs", note: "UDP heartbeat, expiry, rename", depth: 2, kind: "file" as const },
   { name: "ControlService.cs", note: "TCP control channel", depth: 2, kind: "file" as const },
-  { name: "TransferService.cs", note: "plan, sender, receiver", depth: 2, kind: "file" as const },
+  { name: "TransferProtocol.cs", note: "LTB2 blocks + Merkle math", depth: 2, kind: "file" as const },
+  { name: "FileSender.cs", note: "pull-based sender", depth: 2, kind: "file" as const },
+  { name: "FileReceiver.cs", note: "scheduler, resume, Merkle root", depth: 2, kind: "file" as const },
   { name: "ViewModels/", depth: 1, kind: "folder" as const },
   { name: "MainViewModel.cs", note: "orchestration & validation", depth: 2, kind: "file" as const },
   { name: "Views/", depth: 1, kind: "folder" as const },
@@ -133,7 +136,9 @@ const TREE = [
   { name: "NameDialog.xaml(.cs)", note: "startup / rename prompt", depth: 2, kind: "file" as const },
   { name: "IncomingTransferDialog.xaml(.cs)", note: "accept or decline", depth: 2, kind: "file" as const },
   { name: "tests/LanTransfer.Tests/", depth: 0, kind: "folder" as const },
-  { name: "Program.cs", note: "8 loopback test groups", depth: 1, kind: "file" as const },
+  { name: "Program.cs", note: "12 loopback test groups", depth: 1, kind: "file" as const },
+  { name: "tools/LanTransfer.Bench/", depth: 0, kind: "folder" as const },
+  { name: "Program.cs", note: "loopback throughput benchmark", depth: 1, kind: "file" as const },
 ];
 
 const COMMANDS = [
@@ -145,6 +150,10 @@ const COMMANDS = [
   },
   { label: "One-shot release build", command: ".\\build-release.ps1" },
   { label: "Run the test suite", command: "dotnet run --project tests/LanTransfer.Tests -c Release" },
+  {
+    label: "Throughput benchmark",
+    command: "dotnet run --project tools/LanTransfer.Bench -c Release -- --mb 1024 --runs 3",
+  },
 ];
 
 const CHECKLIST = [
@@ -154,14 +163,14 @@ const CHECKLIST = [
 ];
 
 const CHECKS = [
-  "SHA-256 known vectors, streaming progress, size formatting",
-  "Chunk planning from 0 B to 100 GB — contiguous, 1–4 streams",
-  "Control channel accept, reject reason and verification ack",
-  "Transfers at 0 B, 1 B, 513 B, 100 KB, 8 MB, 8.01 MB and 33 MB",
-  "Cancelled receives leave no files and no .part leftovers",
-  "Bogus chunk indices and silent connections cannot stall a transfer",
+  "SHA-256 vectors, size formatting, 1 MiB block math and Merkle roots",
+  "Control channel accept / reject and protocol version 2 negotiation",
+  "Transfers from 0 B to 33 MB — byte-exact, matching Merkle roots",
+  "Single-stream pipelining and cancelled receives leave no leftovers",
+  "Garbage and silent connections cannot stall a transfer",
+  "Resume: partial kept, blocks validated, tampered and changed sources re-fetched",
   "Two local discovery instances find each other and drop after expiry",
-  "Full offer → accept → transfer → verify → ack flow",
+  "Full offer → accept → transfer → Merkle root → verdict flow",
 ];
 
 const ENGINEERING_NOTES = [
@@ -181,8 +190,11 @@ const ENGINEERING_NOTES = [
 
 const LIMITS = [
   "One transfer at a time; busy peers decline with a reason.",
-  "No resume after interruption — restart the transfer.",
+  "Both devices need 2.0 (protocol LTB2); older versions are refused with a clear message.",
+  "No pause/resume buttons yet — re-offer a failed file to resume; Cancel discards the partial.",
+  "No transfer queue, folder packing or live speed graph in 2.0.",
   "Single broadcast domain; no NAT traversal or cross-subnet routing.",
+  "*881 MiB/s is a best-of-5 loopback run on the development laptop (tools/LanTransfer.Bench); real Wi-Fi/LAN numbers depend on the link and are not tested in CI.",
   "WPF UI is Windows-only; the networking layer is portable .NET 8.",
 ];
 
@@ -499,7 +511,8 @@ const Index = () => {
               <p className="mt-4 max-w-xl text-[13px] leading-relaxed text-[color:var(--xp-muted)]">
                 LAN Transfer Buddy is a small Windows app that moves files between computers on the same
                 Wi-Fi or LAN — no cloud, no accounts, no cables. Devices find each other automatically,
-                transfers run over parallel connections, and both ends verify the result.
+                transfers run over a receiver-pulled block engine with adaptive streams, both ends verify
+                the same Merkle root, and an interrupted transfer picks up where it stopped.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-2.5">
@@ -585,8 +598,8 @@ const Index = () => {
               <div>
                 <h2 className="text-[20px] font-bold tracking-tight">Five steps, one connection each way</h2>
                 <p className="mt-2 text-[12.5px] leading-relaxed text-[color:var(--xp-muted)]">
-                  Discovery is a tiny UDP heartbeat. Everything else is plain TCP with length-prefixed JSON
-                  control messages and raw byte streams for the file itself.
+                  Discovery is a tiny UDP heartbeat. Everything else is plain TCP: length-prefixed JSON
+                  control messages, then raw 1 MiB blocks pulled by the receiver over protocol LTB2.
                 </p>
 
                 {/* Notepad-style protocol sheet */}
@@ -605,20 +618,28 @@ const Index = () => {
                     <p>
                       <span className="font-bold text-[color:var(--xp-accent)]">TCP :40000–49999</span>{" "}
                       <span className="text-[color:var(--xp-muted)]">
-                        file_request {"{"} name, size, sha256, dataPort {"}"}
+                        file_request {"{"} name, size, version: 2, fileId, dataPort {"}"}
                       </span>
                     </p>
                     <p className="pl-[7.4rem] text-[color:var(--xp-muted)]">
                       → file_accept | file_reject {"{"} reason {"}"}
                     </p>
                     <p>
+                      <span className="font-bold text-[color:var(--xp-muted)]">LTB2 handshake</span>{" "}
+                      <span className="text-[color:var(--xp-muted)]">
+                        resume manifest {"{"} blockIndex, sha256 {"}"} ×N → ack 0/1
+                      </span>
+                    </p>
+                    <p>
                       <span className="font-bold text-[color:var(--xp-amber)]">TCP ephemeral ×N</span>{" "}
-                      <span className="text-[color:var(--xp-muted)]">[chunk index][byte range]</span>
+                      <span className="text-[color:var(--xp-muted)]">
+                        [int32 blockIndex] → [1 MiB block bytes]
+                      </span>
                     </p>
                     <p>
                       <span className="font-bold text-[color:var(--xp-green)]">TCP control</span>{" "}
                       <span className="text-[color:var(--xp-muted)]">
-                        transfer_complete {"{"} success, sha256 {"}"}
+                        transfer_complete {"{"} success, merkleRoot, controlPort {"}"} → verdict
                       </span>
                     </p>
                   </div>
@@ -857,7 +878,7 @@ const Index = () => {
                   Verified over real sockets
                 </legend>
                 <p className="mb-3 text-[11px] text-[color:var(--xp-muted)]">
-                  8 test groups · ~20 s · no test packages · real services over loopback
+                  12 test groups · ~20 s · no test packages · real services over loopback
                 </p>
                 <ul className="space-y-2">
                   {CHECKS.map((check) => (
