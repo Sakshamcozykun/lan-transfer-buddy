@@ -84,6 +84,8 @@ jobs:
           $notes = @"
           ## LAN Transfer Buddy $version
 
+          Website: https://sakshamcozykun.github.io/lan-transfer-buddy/
+
           Download one file — no .NET install, no build tools, no setup steps.
 
           | Download | What it is |
