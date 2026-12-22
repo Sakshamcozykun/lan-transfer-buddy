@@ -4,9 +4,10 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
-  // Relative asset paths so the built page works from GitHub Pages and any sub-folder.
-  base: "./",
+export default defineConfig(({ mode, command }) => ({
+  // GitHub Pages serves this project from /lan-transfer-buddy/. The router uses the
+  // same base (import.meta.env.BASE_URL) so routes resolve under that sub-path.
+  base: command === "build" ? "/lan-transfer-buddy/" : "/",
   server: {
     host: "::",
     port: 8080,
