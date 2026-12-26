@@ -19,8 +19,12 @@ describe("LAN Transfer Buddy landing page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /send files straight across\s*your own network/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Nearby devices")).toBeInTheDocument();
+    expect(screen.getAllByText("Nearby devices").length).toBeGreaterThan(0);
     expect(screen.getByText("Incoming file")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /three looks\. same engine on your phone/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Clean" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Paper LCD" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Dot Matrix" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /small app, careful engineering/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /five steps, one connection each way/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /download and run in under a minute/i })).toBeInTheDocument();
@@ -45,6 +49,15 @@ describe("LAN Transfer Buddy landing page", () => {
       "href",
       "https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransfer.exe",
     );
+
+    const androidLinks = screen.getAllByRole("link", { name: /android apk/i });
+    expect(androidLinks.length).toBeGreaterThanOrEqual(3);
+    androidLinks.forEach((link) => {
+      expect(link).toHaveAttribute(
+        "href",
+        "https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-android.apk",
+      );
+    });
 
     const linuxLinks = screen.getAllByRole("link", { name: /linux cli/i });
     expect(linuxLinks.length).toBeGreaterThan(0);

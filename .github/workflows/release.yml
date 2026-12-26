@@ -154,23 +154,28 @@ jobs:
 
           Website: https://sakshamcozykun.github.io/lan-transfer-buddy/
 
-          Download one file — no .NET install, no build tools, no setup steps.
+          Download a ready-made build — no .NET install, no build tools, no setup steps.
 
           | Download | What it is |
           |---|---|
           | **LanTransferBuddy-Setup.exe** (recommended, Windows) | Installs the app for all users, adds Start Menu + Desktop shortcuts, adds the Windows Firewall rule for private networks and registers an uninstaller. |
           | **LanTransfer.exe** | Portable single-file Windows app (self-contained, 64-bit). Save it anywhere and double-click — nothing to install. |
           | **LanTransferBuddy-portable-win-x64.zip** | The same portable Windows exe, zipped. |
+          | **LanTransferBuddy-android.apk** | Android app for Android 10+ (arm64, ~16 MB, debug-signed for sideloading). Clean, Paper LCD and Dot Matrix looks, live Wi-Fi link chip, link-aware Turbo and the same LTB2 engine, resume and Merkle checks. Enable "install unknown apps", open the APK and install. |
           | **ltb-linux-x64** | Linux CLI (self-contained single file, x64). Same engine and features as the Windows app: discovery, send, accept/decline, resume, Merkle verification, Turbo mode and saved settings. ``chmod +x ltb-linux-x64`` then ``./ltb-linux-x64 --help``. |
           | **ltb-linux-x64.tar.gz** | The same Linux CLI binary in a tar.gz (``ltb``). |
 
-          **Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11, or 64-bit Linux for the CLI. Both computers must be on the same Wi-Fi, hotspot or LAN subnet. The Windows app and Linux CLI talk to each other (same LTB2 protocol, 2.0+).
+          **Requirements:** 64-bit Windows 10 (version 1809 or newer) or Windows 11, Android 10+ (arm64), or 64-bit Linux for the CLI. All devices must be on the same Wi-Fi, hotspot or LAN subnet. The Windows app, Android app and Linux CLI talk to each other (same LTB2 protocol, 2.0+).
 
           **First run (Windows):** pick a display name, and if Windows Firewall asks, allow the app on **Private networks**. The other computer appears under *Nearby devices* within a few seconds; select it, click *Select file & send...*, and accept on the other side. Files are saved to **Downloads**.
 
+          **Android:** download ``LanTransferBuddy-android.apk`` and open it on the phone (allow installs from unknown sources when prompted). Allow notifications on first launch if asked, pick **Clean**, **Paper LCD** or **Dot Matrix** under **Settings → Interface**, and keep the app open while transferring. Incoming files are saved to **Downloads/LAN Transfer Buddy**.
+
           **Linux CLI:** run ``./ltb --help`` for flags, or start the interactive shell with ``./ltb``: ``list`` shows nearby devices, ``send <file>`` offers a file, incoming offers ask ``Accept? [y/N]``, and ``turbo on|off`` / ``name`` / ``settings`` manage preferences. Scriptable modes: ``ltb send <file> --to <peer>``, ``ltb receive [--yes]``, ``ltb peers`` and ``ltb settings --turbo on``. Incoming files go to ``~/Downloads`` unless ``--out <dir>`` is passed; settings live in ``~/.config/LanTransferBuddy/settings.json``. Allow UDP 45678 and TCP 40000-49999 through your firewall.
 
-          **New in 2.2:** Linux CLI with the complete feature set (interactive shell + scriptable ``send`` / ``receive`` / ``peers`` / ``settings`` modes), and the transfer engine extracted into a portable ``LanTransfer.Core`` library shared by the Windows app and the CLI. Protocol, resume, Merkle verification and Turbo mode are unchanged; the Linux binary is built and loopback-tested on Linux in CI.
+          **New in 2.2:** Linux CLI with the complete feature set (interactive shell + scriptable ``send`` / ``receive`` / ``peers`` / ``settings`` modes), and the transfer engine extracted into a portable ``LanTransfer.Core`` library shared by the Windows app, Android app and CLI. Protocol, resume, Merkle verification and Turbo mode are unchanged; the Linux binary is built and loopback-tested on Linux in CI.
+
+          **Android app:** a full .NET MAUI client for Android 10+ (arm64) with three switchable looks — Clean, Paper LCD and Dot Matrix — a live Wi-Fi link chip that warns on 2.4 GHz and links to hotspot settings, and link-aware Turbo that auto-engages on fast links. The APK is built and signed separately from the desktop release and attached to this release.
 
           **Also in 2.1:** **Settings → Turbo mode** (off by default) widens incoming transfers to 8→16 persistent TCP connections with four requests in flight per connection. It is receiver-side only and works against any 2.0+ sender; on loopback Standard was faster, so try Turbo on your own high-latency or lossy Wi-Fi/Ethernet link.
 

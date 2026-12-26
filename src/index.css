@@ -565,3 +565,171 @@
 .xp-desktop ::-webkit-scrollbar-thumb:hover {
   background: var(--xp-muted);
 }
+
+/* ------------------------------------------------------------------ */
+/* Bundled fonts + Android phone previews                              */
+/* ------------------------------------------------------------------ */
+
+@font-face {
+  font-family: "Manrope";
+  src: url("./assets/fonts/Manrope-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("./assets/fonts/Manrope-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("./assets/fonts/Manrope-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Manrope";
+  src: url("./assets/fonts/Manrope-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Doto";
+  src: url("./assets/fonts/Doto-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Doto";
+  src: url("./assets/fonts/Doto-Black.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Space Mono";
+  src: url("./assets/fonts/SpaceMono-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Space Mono";
+  src: url("./assets/fonts/SpaceMono-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Press Start 2P";
+  src: url("./assets/fonts/PressStart2P-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "VT323";
+  src: url("./assets/fonts/VT323-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+.font-manrope {
+  font-family: "Manrope", Tahoma, "Segoe UI", sans-serif;
+}
+
+.font-doto {
+  font-family: "Doto", "Lucida Console", Consolas, monospace;
+}
+
+.font-mono2 {
+  font-family: "Space Mono", "Lucida Console", Consolas, monospace;
+}
+
+.font-vt323 {
+  font-family: "VT323", "Lucida Console", Consolas, monospace;
+}
+
+.font-pixel {
+  font-family: "Press Start 2P", "Lucida Console", Consolas, monospace;
+}
+
+.phone-shell {
+  width: 204px;
+  flex-shrink: 0;
+  margin-inline: auto;
+}
+
+.phone-shell--clean {
+  padding: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 30px;
+  background: linear-gradient(160deg, #2b3037, #0e1013);
+  box-shadow:
+    0 16px 30px -14px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+
+.phone-screen {
+  height: 348px;
+  padding: 12px 11px 13px;
+  overflow: hidden;
+}
+
+.phone-screen--clean {
+  border-radius: 23px;
+  background: #0b0d0e;
+  color: #f4f0e4;
+}
+
+.phone-shell--paper {
+  padding: 8px;
+  border: 2px solid #23261d;
+  border-radius: 16px;
+  background: #b9b49e;
+  box-shadow: 4px 4px 0 #23261d;
+}
+
+.phone-screen--paper {
+  padding: 10px 9px 11px;
+  border: 2px solid #23261d;
+  background-color: #d6d2bd;
+  background-image: radial-gradient(rgba(35, 38, 29, 0.16) 0.9px, transparent 0.9px);
+  background-size: 11px 11px;
+  color: #1f2318;
+}
+
+.phone-shell--dot {
+  padding: 7px;
+  border: 1px solid #2b2b2f;
+  border-radius: 30px;
+  background: linear-gradient(160deg, #1b1b1f, #050506);
+  box-shadow:
+    0 16px 30px -14px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.phone-screen--dot {
+  border: 1px solid #1b1b1f;
+  border-radius: 23px;
+  background-color: #000000;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.18) 0.9px, transparent 0.9px);
+  background-size: 11px 11px;
+  color: #f5f5f2;
+}

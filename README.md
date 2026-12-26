@@ -13,8 +13,8 @@ I wanted to send big games to my friends in the hostel and share movies and larg
 - **Verified on both ends** — both sides build a Merkle root over all block hashes and compare it; a mismatch discards the file.
 - **Resume after a drop** — failed receives keep `.ltbpart` + `.ltbmeta`; re-offer the same file and only missing or tampered blocks are fetched.
 - **Safe by default** — sanitised file names, never overwrites (auto-renames), disk-space check before accepting, temp file moved into place only on success, 1 TiB max file size.
-- **Three front ends, one engine** — a minimal Windows XP "Luna" WPF app in light and dark mode, a .NET MAUI Android app with two switchable interface styles, and an `ltb` CLI with the same features. They interoperate over the same protocol (2.0+).
-- **Mobile app with three looks** — **Clean** (plain dark, soft rounded cards and bottom sheets), **Retro · Paper LCD** (beige pixel handheld with hard shadows) or **Retro · Dot Matrix** (Nothing-style black glass, Doto dot-matrix type, Signal-red live accents), switchable in Settings. Same discovery, send/accept, Turbo, resume and Merkle verification as the desktop app, plus a live Wi-Fi link chip that warns on 2.4 GHz and links straight to hotspot settings.
+- **Three front ends, one engine** — a minimal Windows XP "Luna" WPF app in light and dark mode, a .NET MAUI Android app with three looks (Clean, Paper LCD and Dot Matrix), and an `ltb` CLI with the same features. They interoperate over the same protocol (2.0+).
+- **Mobile UI** — **Clean** (plain dark, soft rounded cards and bottom sheets), **Retro · Paper LCD** (beige pixel handheld with hard shadows) or **Retro · Dot Matrix** (Nothing-style black glass, Doto dot-matrix type, Signal-red live accents), switchable in Settings. Same discovery, send/accept, Turbo, resume and Merkle verification as the desktop app, plus a live Wi-Fi link chip that warns on 2.4 GHz and links straight to hotspot settings.
 
 ## Screenshots
 
@@ -34,17 +34,20 @@ Landing page: [light](docs/screenshots/landing-light-full.png) · [dark](docs/sc
 
 ## Download
 
-Ready-made builds are on the **[Releases page](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest)** — no .NET, Visual Studio, Node or build tools needed.
+Ready-made builds are on the **[Releases page](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest)** — no .NET, Visual Studio, Node or build tools needed. The Windows, Android and Linux downloads are attached to the latest GitHub Release; executable files are not stored in the repository tree.
 
 | Download | Platform | Notes |
 |---|---|---|
 | **[LanTransferBuddy-Setup.exe](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-Setup.exe)** | Windows x64 | Recommended installer: Start Menu/Desktop shortcuts, firewall rule for private networks, uninstaller. |
 | [LanTransfer.exe](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransfer.exe) | Windows x64 | Portable single file (~70 MB). Also zipped: [LanTransferBuddy-portable-win-x64.zip](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-portable-win-x64.zip). |
+| **[LanTransferBuddy-android.apk](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/LanTransferBuddy-android.apk)** | Android 10+ (arm64) | Prebuilt APK (~16 MB), debug-signed for sideloading. Enable "install unknown apps" for your browser/file manager, open the APK and install it. |
 | [ltb-linux-x64](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/ltb-linux-x64) | Linux x64 | Self-contained CLI binary (~35 MB). Also packaged: [ltb-linux-x64.tar.gz](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest/download/ltb-linux-x64.tar.gz). |
 
-**Requirements:** 64-bit Windows 10 (1809+) or Windows 11, or 64-bit Linux for the CLI. Both computers must be on the same Wi-Fi, hotspot or LAN subnet and run **LAN Transfer Buddy 2.0 or newer** (protocol `LTB2`; the Windows app and Linux CLI talk to each other).
+**Requirements:** 64-bit Windows 10 (1809+) or Windows 11, Android 10+ (arm64), or 64-bit Linux for the CLI. All devices must be on the same Wi-Fi, hotspot or LAN subnet and run **LAN Transfer Buddy 2.0 or newer** (protocol `LTB2`; the Windows app, Android app and Linux CLI all talk to each other).
 
 **Windows:** run it on both computers, pick a display name, allow it on **Private networks** if Windows Firewall asks, select the other computer under **Nearby devices**, click **Select file & send…**, and press **Accept** on the other side. Files are saved to **Downloads**. Builds are unsigned, so SmartScreen may say *"Windows protected your PC"* — click **More info → Run anyway**. Launching with `--name "Alice"` skips the name prompt.
+
+**Android:** download `LanTransferBuddy-android.apk` from Releases and open it on the phone (allow installs from unknown sources when prompted). It is arm64-only and debug-signed, so it is meant for sideloading rather than Play Store distribution. Pick **Clean**, **Paper LCD** or **Dot Matrix** under **Settings → Interface**; incoming files are saved to **Downloads/LAN Transfer Buddy**.
 
 **Linux CLI:**
 
@@ -66,10 +69,10 @@ Incoming files go to `~/Downloads` by default (`--out <dir>` overrides for that 
 
 ## Android app
 
-The .NET MAUI app (`src/LanTransfer.Mobile`) is a full mobile client for phones and tablets running Android 10 (API 29) or newer. It reuses the same `LanTransfer.Core` engine through the portable `LanTransfer.App` coordinator, so it talks to the Windows app and Linux CLI with no protocol changes.
+The .NET MAUI app (`src/LanTransfer.Mobile`) is a full mobile client for phones and tablets running Android 10 (API 29) or newer. It reuses the same `LanTransfer.Core` engine through the portable `LanTransfer.App` coordinator, so it talks to the Windows app and Linux CLI with no protocol changes. A prebuilt arm64 APK (`LanTransferBuddy-android.apk`, ~16 MB) is attached to the [latest Release](https://github.com/Sakshamcozykun/lan-transfer-buddy/releases/latest); build it yourself with the steps below if you need another ABI or your own signing key.
 
-- **Same features** — nearby-device discovery, pick a file and send, accept/decline incoming offers with a sender/size/resume prompt, multi-stream `LTB2` with optional Turbo mode, resume of interrupted receives, Merkle verification on both ends, cancel, progress/speed/ETA, display name, activity log, and a first-run name prompt.
-- **Two interface styles (Settings → Interface)** —
+- **Same features** — nearby-device discovery, pick a file and send, accept/decline incoming offers with a sender/size/resume prompt, multi-stream `LTB2` with link-aware Turbo mode, resume of interrupted receives, Merkle verification on both ends, cancel, progress/speed/ETA, display name, activity log, and a first-run name prompt.
+- **Three looks (Settings → Interface)** —
   - **Clean**: dark surface, rounded cards, segmented rounded progress bar, bottom sheets, Manrope type.
   - **Retro**: two screens, persisted under the `retro` style.
     - **Paper LCD**: square pixel panels with hard offset shadows, blocky segmented meter, VT323 / Press Start 2P / Space Mono type, terminal-style log.
@@ -114,39 +117,41 @@ Real Wi-Fi transfers are capped by the radio link, not the engine. A 2.4 GHz hot
 
 ## Build from source
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (Windows app needs Windows to build/run; core, CLI, tests and benchmark are cross-platform):
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) for the Windows app, CLI, core, tests and benchmark (Windows app needs Windows to build/run; core, CLI, tests and benchmark are cross-platform). The Android app additionally needs the .NET 9 SDK, the `maui-android` workload, JDK 17 and the Android SDK — see [Building the Android app](#building-the-android-app):
 
 ```powershell
 dotnet run --project src/lan-transfer-source                    # Windows app
 dotnet run --project src/LanTransfer.Cli                        # CLI (ltb)
 dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release\publish
 dotnet publish src/LanTransfer.Cli -c Release -r linux-x64 -o release\linux
+dotnet build src/LanTransfer.Mobile -c Release -f net9.0-android # Android app (needs .NET 9 + maui-android)
 .\build-release.ps1                                             # tests + Windows exe + Linux CLI (+ installer if Inno Setup 6 is installed)
 dotnet run --project tests/LanTransfer.Tests -c Release         # 13 loopback test groups
-dotnet run --project tests/LanTransfer.App.Tests -c Release     # coordinator tests used by the mobile app
+dotnet run --project tests/LanTransfer.App.Tests -c Release     # 6 coordinator tests used by the mobile app
 dotnet run --project tools/LanTransfer.Bench -c Release -- --mb 512 --runs 5 --turbo
 ```
 
 ```
 src/LanTransfer.Core/       portable net8.0 engine: discovery, control, LTB2 sender/receiver, resume, Merkle, settings, rules
 src/LanTransfer.App/        portable net8.0 coordinator extracted from the WPF view model (used by the mobile app + tests)
-src/LanTransfer.Mobile/     .NET MAUI app (Android first; iOS target on macOS) — Clean + Retro UI, reuses Core
+src/LanTransfer.Mobile/     .NET MAUI app (Android first; iOS target on macOS) — Clean + Paper LCD + Dot Matrix UI, reuses Core
 src/lan-transfer-source/    Windows WPF app (net8.0-windows) — UI and orchestration, references Core
 src/LanTransfer.Cli/        cross-platform CLI (published as ltb) — references Core
 src/pages/Index.tsx         landing page (React + Vite + Tailwind)
 tests/LanTransfer.Tests/    13 loopback test groups over real sockets
-tests/LanTransfer.App.Tests/ coordinator tests (discovery, verified transfer, decline, cancel)
+tests/LanTransfer.App.Tests/ 6 coordinator tests (settings, discovery, verified transfer, Turbo auto, decline, cancel)
 tools/LanTransfer.Bench/    loopback throughput benchmark
 installer/                  Inno Setup installer script
 docs/                       speed notes and screenshots
 .github/workflows/          CI: tests → Windows exe + installer + Linux CLI → Release; landing page → Pages
 ```
 
-Pushing to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): core tests on Windows and Ubuntu, Linux CLI publish + loopback smoke test on Ubuntu, Windows single-file exe + installer, then creates or updates the `v<Version>` release from `LanTransfer.csproj` (bump `<Version>` to publish a new one). The landing page deploys through the Pages workflow.
+Pushing to `main` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): core tests on Windows and Ubuntu, Linux CLI publish + loopback smoke test on Ubuntu, Windows single-file exe + installer, then creates or updates the `v<Version>` release from `LanTransfer.csproj` (bump `<Version>` to publish a new one). The landing page deploys through the Pages workflow. The Android APK is built locally with the steps in [Building the Android app](#building-the-android-app) and attached to the release separately.
 
 ## Tests & docs
 
 - `tests/LanTransfer.Tests` runs real services over loopback — no mocks, no external packages (13 groups, ~20 s): SHA-256/Merkle vectors, block planning, control-channel accept/reject and version negotiation, transfers from 0 B to 33 MB, pipelining, Turbo preset, cancellation cleanup, garbage/silent connections, resume (including tampered blocks and changed sources), two-instance discovery and the full offer → accept → transfer → root → verdict flow.
+- `tests/LanTransfer.App.Tests` drives the shared `TransferCoordinator` directly (6 tests): settings persistence (name, Turbo, UI style, retro screen), discovery, verified transfer, link-aware Turbo auto-selection on fast and slow links, decline and incoming-offer cancel.
 - [`src/lan-transfer-source/README.md`](src/lan-transfer-source/README.md) — protocol walkthrough, firewall rules, architecture notes and known limitations.
 - [`docs/SPEED-v2.md`](docs/SPEED-v2.md) — benchmark method and raw numbers.
 
@@ -155,4 +160,4 @@ Pushing to `main` runs [`.github/workflows/release.yml`](.github/workflows/relea
 - Folder and namespace remain `LanTransfer` for compatibility; the product name is **LAN Transfer Buddy**.
 - Transfers are **not encrypted or authenticated**. Every incoming offer requires explicit acceptance; only use it on networks you trust.
 - Guest Wi-Fi networks with client/AP isolation block device-to-device traffic; use a phone hotspot or a normal home router instead.
-- The WPF interface is Windows-only; the transfer engine and CLI are portable .NET 8 and run on Linux (published as `ltb-linux-x64`).
+- The WPF interface is Windows-only; the Android app is .NET MAUI (Android 10+, arm64 APK, debug-signed); the transfer engine and CLI are portable .NET 8 and run on Linux (published as `ltb-linux-x64`).
