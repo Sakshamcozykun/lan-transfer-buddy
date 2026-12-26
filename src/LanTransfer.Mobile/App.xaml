@@ -1,0 +1,51 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="LanTransfer.Mobile.App">
+    <Application.Resources>
+        <ResourceDictionary>
+            <!-- Default palette: Clean (dark). MainPage swaps these at runtime for Retro. -->
+            <Color x:Key="RetroBg">#0B0D0E</Color>
+            <Color x:Key="RetroInk">#F4F0E4</Color>
+            <Color x:Key="RetroDim">#959893</Color>
+            <Color x:Key="RetroLine">#2A2D2F</Color>
+            <Color x:Key="RetroPanel">#141618</Color>
+            <Color x:Key="RetroAccent">#DDE8B3</Color>
+            <Color x:Key="RetroAccent2">#B9C9A2</Color>
+            <Color x:Key="RetroTrack">#26292B</Color>
+            <Color x:Key="RetroButtonBg">#DDE8B3</Color>
+            <Color x:Key="RetroButtonText">#12150F</Color>
+            <Color x:Key="RetroSelBg">#1C201A</Color>
+            <Color x:Key="RetroSelText">#F4F0E4</Color>
+            <Color x:Key="RetroLogBg">#111314</Color>
+            <Color x:Key="RetroLogText">#8B8E8A</Color>
+            <Color x:Key="RetroDanger">#FF8A7A</Color>
+            <Color x:Key="RetroSuccess">#BFE38A</Color>
+
+            <x:String x:Key="RetroMonoFont">SpaceMono</x:String>
+            <x:String x:Key="RetroDisplayFont">Manrope</x:String>
+            <x:String x:Key="RetroLabelFont">SpaceMonoBold</x:String>
+
+            <!-- Shared overlay / sheet palette: Clean (dark). -->
+            <Color x:Key="SheetBg">#141618</Color>
+            <Color x:Key="SheetCard">#1B1E20</Color>
+            <Color x:Key="SheetCardAlt">#111315</Color>
+            <Color x:Key="SheetStroke">#2A2E31</Color>
+            <Color x:Key="SheetText">#F4F0E4</Color>
+            <Color x:Key="SheetMuted">#969A96</Color>
+            <Color x:Key="SheetAccent">#DDE8B3</Color>
+            <Color x:Key="SheetAccentText">#12150F</Color>
+            <Color x:Key="SheetDanger">#FF8A7A</Color>
+            <Color x:Key="SheetSuccess">#BFE38A</Color>
+            <Color x:Key="SheetInputBg">#0F1112</Color>
+            <Color x:Key="SheetInputText">#F4F0E4</Color>
+            <Color x:Key="SheetScrim">#D908090A</Color>
+
+            <x:String x:Key="UiTitleFont">Manrope</x:String>
+            <x:String x:Key="UiBodyFont">Manrope</x:String>
+            <x:String x:Key="UiSemiboldFont">Manrope</x:String>
+            <x:String x:Key="UiMonoFont">SpaceMono</x:String>
+            <x:String x:Key="UiLabelFont">Manrope</x:String>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

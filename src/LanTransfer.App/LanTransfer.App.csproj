@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Portable application layer shared by the mobile front end (and usable by any
+    other .NET UI). It owns the send / receive state machine, peer sync, progress
+    throttling and verification handshake so platform UIs stay thin.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>LanTransfer.App</RootNamespace>
+    <AssemblyName>LanTransfer.App</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12.0</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LanTransfer.Core\LanTransfer.Core.csproj" />
+  </ItemGroup>
+
+</Project>

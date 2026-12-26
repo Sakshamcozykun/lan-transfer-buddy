@@ -61,6 +61,16 @@ namespace LanTransfer.Networking
                             ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) score += 10;
 
                         string desc = (ni.Name + " " + ni.Description).ToLowerInvariant();
+                        // Phones expose cellular modems as rmnet/ccmni/pdp interfaces. Even when
+                        // they have a default gateway they are useless for LAN discovery, so
+                        // prefer Wi-Fi there and never let cellular outscore a local network.
+                        if (desc.Contains("wlan") || desc.Contains("wifi") || desc.Contains("wi-fi") ||
+                            desc.Contains("wireless")) score += 30;
+                        if (desc.Contains("rmnet") || desc.Contains("ccmni") || desc.Contains("pdp") ||
+                            desc.Contains("radio") || desc.Contains("cell") || desc.Contains("wwan"))
+                        {
+                            score -= 100;
+                        }
                         if (desc.Contains("virtual") || desc.Contains("vethernet") ||
                             desc.Contains("vmware") || desc.Contains("virtualbox") ||
                             desc.Contains("hyper-v") || desc.Contains("wsl") ||
@@ -105,6 +115,10 @@ namespace LanTransfer.Networking
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up) continue;
                     if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+
+                    string iface = (ni.Name + " " + ni.Description).ToLowerInvariant();
+                    if (iface.Contains("rmnet") || iface.Contains("ccmni") || iface.Contains("pdp") ||
+                        (iface.Contains("wwan") && !iface.Contains("wlan"))) continue;
 
                     IPInterfaceProperties props;
                     try { props = ni.GetIPProperties(); }

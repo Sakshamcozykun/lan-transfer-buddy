@@ -1,6 +1,6 @@
 # LAN Transfer Buddy
 
-A small, zero-config peer-to-peer file transfer app for Windows, plus a Linux CLI, for moving files between computers on the same Wi-Fi, hotspot or LAN. No cloud, no accounts, no USB sticks. Showcase page: **[sakshamcozykun.github.io/lan-transfer-buddy](https://sakshamcozykun.github.io/lan-transfer-buddy/)**.
+A small, zero-config peer-to-peer file transfer app for Windows and Android, plus a Linux CLI, for moving files between devices on the same Wi-Fi, hotspot or LAN. No cloud, no accounts, no USB sticks. Showcase page: **[sakshamcozykun.github.io/lan-transfer-buddy](https://sakshamcozykun.github.io/lan-transfer-buddy/)**.
 
 ## Why I built it
 
@@ -13,7 +13,8 @@ I wanted to send big games to my friends in the hostel and share movies and larg
 - **Verified on both ends** — both sides build a Merkle root over all block hashes and compare it; a mismatch discards the file.
 - **Resume after a drop** — failed receives keep `.ltbpart` + `.ltbmeta`; re-offer the same file and only missing or tampered blocks are fetched.
 - **Safe by default** — sanitised file names, never overwrites (auto-renames), disk-space check before accepting, temp file moved into place only on success, 1 TiB max file size.
-- **Two front ends, one engine** — a minimal Windows XP "Luna" WPF app in light and dark mode (display name, theme and Turbo mode under **Settings**), and an `ltb` CLI with the same features. They interoperate over the same protocol (2.0+).
+- **Three front ends, one engine** — a minimal Windows XP "Luna" WPF app in light and dark mode, a .NET MAUI Android app with two switchable interface styles, and an `ltb` CLI with the same features. They interoperate over the same protocol (2.0+).
+- **Mobile app with three looks** — **Clean** (plain dark, soft rounded cards and bottom sheets), **Retro · Paper LCD** (beige pixel handheld with hard shadows) or **Retro · Dot Matrix** (Nothing-style black glass, Doto dot-matrix type, Signal-red live accents), switchable in Settings. Same discovery, send/accept, Turbo, resume and Merkle verification as the desktop app, plus a live Wi-Fi link chip that warns on 2.4 GHz and links straight to hotspot settings.
 
 ## Screenshots
 
@@ -63,6 +64,39 @@ Incoming files go to `~/Downloads` by default (`--out <dir>` overrides for that 
 
 **Try it on one PC:** start a second instance as `LanTransfer.exe --name "Bob"` (or `./ltb --name Bob`) and send a file to yourself.
 
+## Android app
+
+The .NET MAUI app (`src/LanTransfer.Mobile`) is a full mobile client for phones and tablets running Android 10 (API 29) or newer. It reuses the same `LanTransfer.Core` engine through the portable `LanTransfer.App` coordinator, so it talks to the Windows app and Linux CLI with no protocol changes.
+
+- **Same features** — nearby-device discovery, pick a file and send, accept/decline incoming offers with a sender/size/resume prompt, multi-stream `LTB2` with optional Turbo mode, resume of interrupted receives, Merkle verification on both ends, cancel, progress/speed/ETA, display name, activity log, and a first-run name prompt.
+- **Two interface styles (Settings → Interface)** —
+  - **Clean**: dark surface, rounded cards, segmented rounded progress bar, bottom sheets, Manrope type.
+  - **Retro**: two screens, persisted under the `retro` style.
+    - **Paper LCD**: square pixel panels with hard offset shadows, blocky segmented meter, VT323 / Press Start 2P / Space Mono type, terminal-style log.
+    - **Dot Matrix** (Nothing-phone inspired, stored under the legacy `crt` key): pure-black glass with a sparse dot grid, Doto dot-matrix display type (bundled OFL), Space Mono labels, pill controls and rounded outline cards with Signal-red live dots, badges and warnings.
+  - The choice is persisted in `settings.json` alongside the name and Turbo flag.
+- **Link status + faster receives** — the hero card shows a live chip with the active Wi-Fi band, generation and negotiated link rate (refreshed every few seconds and on network changes; wired and mobile-data links are labelled too). On a 2.4 GHz link the chip turns red, explains that the band caps speed and opens the phone's hotspot settings in one tap. Incoming transfers pick a link-aware preset automatically: Turbo (8–16 streams, 4 blocks in flight) engages on 5 GHz / 6 GHz / wired links even with the Turbo toggle off, while 2.4 GHz links stay on the lighter Standard preset; turning the Turbo toggle on forces Turbo for every incoming receive. The Settings sheet repeats the link status and hotspot shortcut under **Connection**.
+- **Where files go** — verified files are published to **Downloads/LAN Transfer Buddy** via MediaStore (no storage permission needed on Android 10+), with **Share** and **Open** actions on the last received file. Unfinished parts stay in the app's private workspace so the next offer of the same file resumes instead of restarting.
+- **Background behaviour** — a foreground service (`dataSync`) with an ongoing "ready to receive" notification keeps UDP discovery alive while the app is open; Wi-Fi multicast and, only during an active transfer, a high-performance Wi-Fi lock and partial CPU wake lock are held. The notification switches to "Transfer in progress" while busy. On Android 13+ the app asks for notification permission on first launch. Wi-Fi is preferred over cellular in discovery; Android 15 edge-to-edge insets are handled.
+- **Outgoing files** are picked with the system document picker and streamed to a cache copy when a provider only exposes a content URI.
+
+### Building the Android app
+
+On Windows, install the .NET 9 SDK, the `maui-android` workload, JDK 17 and the Android SDK (platform 35, build-tools 35.0.0, platform-tools):
+
+```powershell
+dotnet workload install maui-android
+dotnet build src/LanTransfer.Mobile -c Debug -f net9.0-android
+dotnet build src/LanTransfer.Mobile -c Release -f net9.0-android
+dotnet build src/LanTransfer.Mobile -t:Run -f net9.0-android      # deploy to a connected device/emulator
+```
+
+The Release build produces a debug-signed `com.sakshamcozykun.lantransferbuddy-Signed.apk` under `src/LanTransfer.Mobile/bin/Release/net9.0-android/`. Point MSBuild at a custom SDK/JDK with `-p:AndroidSdkDirectory=<sdk> -p:JavaHome=<jdk17>` if they are not in the default locations. To install on a phone, enable USB debugging and use `adb install -r <apk>` (or copy the APK to the phone and allow installing from unknown sources).
+
+**iOS:** the project also targets `net9.0-ios` when built on a Mac, with `NSLocalNetworkUsageDescription` and Files-app document sharing configured in `Platforms/iOS/Info.plist`. iOS is not build-verified in this repository and background receiving is limited by iOS suspension, so Android is the supported mobile target for now.
+
+Fonts (Manrope, Space Mono, VT323, Press Start 2P and Doto) are bundled under `src/LanTransfer.Mobile/Resources/Fonts` with their SIL Open Font License texts in `Resources/Fonts/Licenses`.
+
 ## Speed
 
 Loopback benchmark (`tools/LanTransfer.Bench`; 6-core Ryzen 5 5625U, NVMe, Windows 11) — **loopback only**, so it measures the engine and TCP stack, not Wi-Fi or Ethernet:
@@ -74,7 +108,9 @@ Loopback benchmark (`tools/LanTransfer.Bench`; 6-core Ryzen 5 5625U, NVMe, Windo
 | v2.1+ | Standard 4→8 streams, pipeline 2 | 1024 MiB | 946 MiB/s | **1234 MiB/s** |
 | v2.1+ | Turbo 8→16 streams, pipeline 4 | 1024 MiB | 667 MiB/s | 692 MiB/s |
 
-Standard beat Turbo on loopback in the same-session sweeps, so **Turbo is off by default**: it exists for high-latency or lossy Wi-Fi/Ethernet links, which could not be tested on the development machine. Rerun the benchmark on your own hardware before quoting a number. Full method, earlier versions and raw runs: [`docs/SPEED-v2.md`](docs/SPEED-v2.md).
+Standard beat Turbo on loopback in the same-session sweeps, so on the desktop app **Turbo is off by default**: it exists for high-latency or lossy Wi-Fi/Ethernet links. On mobile, incoming receives auto-select Turbo on 5 GHz / 6 GHz / wired links and Standard on 2.4 GHz. Rerun the benchmark on your own hardware before quoting a number. Full method, earlier versions and raw runs: [`docs/SPEED-v2.md`](docs/SPEED-v2.md).
+
+Real Wi-Fi transfers are capped by the radio link, not the engine. A 2.4 GHz hotspot typically negotiates 144 Mbps (802.11n), which tops out around 15 MB/s; switching the host phone's hotspot to 5 GHz (or using a 5/6 GHz router) is what unlocks faster transfers. The mobile app's link chip shows the live rate so the bottleneck is visible.
 
 ## Build from source
 
@@ -87,15 +123,19 @@ dotnet publish src/lan-transfer-source -c Release -r win-x64 -o release\publish
 dotnet publish src/LanTransfer.Cli -c Release -r linux-x64 -o release\linux
 .\build-release.ps1                                             # tests + Windows exe + Linux CLI (+ installer if Inno Setup 6 is installed)
 dotnet run --project tests/LanTransfer.Tests -c Release         # 13 loopback test groups
+dotnet run --project tests/LanTransfer.App.Tests -c Release     # coordinator tests used by the mobile app
 dotnet run --project tools/LanTransfer.Bench -c Release -- --mb 512 --runs 5 --turbo
 ```
 
 ```
 src/LanTransfer.Core/       portable net8.0 engine: discovery, control, LTB2 sender/receiver, resume, Merkle, settings, rules
+src/LanTransfer.App/        portable net8.0 coordinator extracted from the WPF view model (used by the mobile app + tests)
+src/LanTransfer.Mobile/     .NET MAUI app (Android first; iOS target on macOS) — Clean + Retro UI, reuses Core
 src/lan-transfer-source/    Windows WPF app (net8.0-windows) — UI and orchestration, references Core
 src/LanTransfer.Cli/        cross-platform CLI (published as ltb) — references Core
 src/pages/Index.tsx         landing page (React + Vite + Tailwind)
 tests/LanTransfer.Tests/    13 loopback test groups over real sockets
+tests/LanTransfer.App.Tests/ coordinator tests (discovery, verified transfer, decline, cancel)
 tools/LanTransfer.Bench/    loopback throughput benchmark
 installer/                  Inno Setup installer script
 docs/                       speed notes and screenshots

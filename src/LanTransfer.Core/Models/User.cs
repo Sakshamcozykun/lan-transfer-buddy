@@ -15,6 +15,7 @@ namespace LanTransfer.Models
         private int _listeningPort;
         private Guid _uniqueSessionId;
         private DateTime _lastSeen;
+        private bool _isSelected;
 
         /// <summary>User's chosen display name.</summary>
         public string Name
@@ -56,6 +57,16 @@ namespace LanTransfer.Models
             get => _lastSeen;
             set { _lastSeen = value; OnPropertyChanged(); }
         }
+
+        /// <summary>UI-only selection flag so paired mobile / desktop lists can highlight the target.</summary>
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set { if (_isSelected == value) return; _isSelected = value; OnPropertyChanged(); }
+        }
+
+        /// <summary>Convenience label for mobile cards.</summary>
+        public string AddressText => $"{IpAddress}:{ListeningPort}";
 
         /// <summary>One or two letters shown in the avatar circle.</summary>
         public string Initials
